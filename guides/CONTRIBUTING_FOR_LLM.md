@@ -19,6 +19,7 @@ write_rules:
 ## 1. リポジトリ構造と優先序列
 
 - 正本データはすべて `data/` 配下にあります。`src/` や `scripts/` はサイト生成用の機械室なので、通常の記事作成・設定追加では編集しません。
+- `meta.yaml` / `body.md` 等の全フィールド定義は [`guides/SCHEMA.md`](./SCHEMA.md) を参照してください。
 - サイト全体の名称・ロゴ・名前空間ラベル（`参加者` / `執筆者` 等）・`profileMode`・`noindex`・生ログ案内文は `site.config.mjs` で制御します。
 - **公開側の表示優先順位**:
   1. **完成品Wiki記事（`body.md` に `body_kind: article`）**: 没案・未確定メモ・変遷過程を弾いた人間執筆の正本。閲覧者・外部AIへ最優先で出す層。

@@ -7,9 +7,9 @@ output: [ai_summary.md, categories.md_or_patch]
 
 # AI要約（`ai_summary.md`）作成 ＆ カテゴリツリー整理規範
 
-## 1. `ai_summary.md` 作成ルール
+## 1. `ai_summary.md` 作成ルール（任意機能・通常は不要）
 
-対象エンティティの `meta.yaml` と `body.md` のみを根拠に、100〜220文字程度の簡潔な案内要約を作成してください。
+`ai_summary.md` は**任意ファイル**です。DB整理シート（`body_kind: factsheet`）や短い記事では作成しないでください。長大な完成品Wiki記事（`body_kind: article`）に対して編集者から明示的に依頼された場合のみ、対象エンティティの `meta.yaml` と `body.md` を根拠に100〜220文字程度の案内要約を作成します。
 
 - 必須フロントマター：
   ```yaml

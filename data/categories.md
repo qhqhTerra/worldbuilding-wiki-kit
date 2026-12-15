@@ -20,7 +20,8 @@ note: "記事（エンティティ）とカテゴリ（分類の器）を分離�
     - アルファニアの人物 [id: alpha_people]
     - ベータランドの人物 [id: beta_people]
     - ガンマ自由市の人物 [id: gamma_people]
-  - 地域横断リンク（DAG参照） [id: cross_links]
+  <!-- 以下は複数親（DAG参照 @cat_id）の動作サンプル：地域別に既存カテゴリを束ねる -->
+  - 地域別まとめ [id: cross_links]
     - アルファ大陸関連 [id: cat_alpha_all]
       - @cat_alpha_continent
       - @alpha_nations

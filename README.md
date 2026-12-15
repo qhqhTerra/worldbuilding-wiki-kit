@@ -2,35 +2,57 @@
 role: repository_overview
 audience: [human_editors, external_llms]
 canonical_data_dir: data/
+guides_dir: guides/
 code_license: MIT
 content_license: CC-BY-SA-4.0
 ---
 
-# Worldbuilding Wiki Kit（共同創作データベース＆Wiki 汎用基盤）
+# Worldbuilding Wiki Kit（共同創作データベース＆Wiki 汎用テンプレート）
 
-Discord を一次情報・議論・統治の拠点としつつ、公開側を **GitHub ＋ Astro（静的サイト）** で構築するための、シェアワールド・架空世界創作向け汎用スターターキットです。
+Discord などを一次情報・議論の拠点としつつ、公開側を **GitHub ＋ Astro（静的サイト）** で構築するための、シェアワールド・架空世界創作向け汎用スターターキットです。
 
-MediaWiki（Wikipedia）由来の落ち着いた百科事典ビジュアルを保ちながら、裏方の構造化データベース（YAML / Markdown）から以下の3つを自動生成します。
+※本リポジトリに入っている `data/` は、機能をひと通り確認するための**完全なダミー世界**（二大陸・山脈/大河/平原・三海・三国家・三人物・`執筆者:ほげほげ`）です。
 
-1. **Wiki記事ビュー（`/wiki/<id>`）**: 右寄せInfobox・目次・折りたたみAI要約・人間本文（自動リンク済み）・誰の何日の追記・逆リンク・カテゴリ・CC BY-SA 4.0帰属表示
-2. **DB探索ビュー（`/db/`）**: 記事化前の `meta.yaml` のみの項目も含めて検索・絞り込み・並べ替えできる一覧画面
-3. **AIエージェント向けデータ層**: `llms.txt`、`entities.json`、ページ単体JSON（`/api/wiki/<id>.json`）、および各ページの構造化メタデータ
+- **公開デモサイト**: https://qhqhterra.github.io/worldbuilding-wiki-kit/
 
 ---
 
-## 設計思想（このリポジトリの約束ごと）
+## デモの見どころ（どこを見ると何が分かるか）
 
-- **コードは薄く・決定論的・Node.js一本化**: 外部LLMのAPI呼び出しをシステムに組み込みません。ビルドは100%オフライン・再現可能に動きます。
-- **編集者各自のLLMに自然言語の規範で任せる**: `guides/` 配下に、編集者が手元の最新LLM（ChatGPT / Claude / Gemini等）へそのまま渡せる作業規範を置いています。リポジトリ全体を読み込ませれば、LLMが「これは何か・どう投稿すべきか」を案内できます。
-- **本文は聖域、3層を明確に分離**:
-  - `body.md`: 人間執筆者の創作本文（正本・AIによる直接書き換え禁止）
-  - `meta.yaml`: DB属性、カテゴリ所属、誰の何日の追記（`addenda`）、審査証跡（`reviewed_by`）、MediaWiki移行来歴（`import_meta`）
-  - `ai_summary.md`: 機械生成の案内用要約（非正本・再生成可）
-- **記事（エンティティ）とカテゴリ（分類の器）を分離**:
-  - カテゴリ階層は `data/categories.md` の1ファイルだけで中央管理し、書き換えるだけでサイト全体のツリーが組み変わります（各記事の `body.md` には触れません）。
+| 確認したい機能 | サンプルページ |
+| :--- | :--- |
+| **完成品Wiki記事（正本・最優先表示）** ＋ インターウィキ ＋ 編集履歴底の CC 引用原文 | [`/wiki/alphania/`](https://qhqhterra.github.io/worldbuilding-wiki-kit/wiki/alphania/)（アルファニア共和国） |
+| **DB整理シート（未記事化・箇条書き段階）** ＋ 旧設定/未確定節の自動リンク抑止 ＋ `[要検討]` タグ | [`/wiki/betaland/`](https://qhqhterra.github.io/worldbuilding-wiki-kit/wiki/betaland/)（ベータランド王国） |
+| **DB登録のみ（`meta.yaml` のみ・本文未執筆）** ＋ 誰の何日の追記（`addenda`） | [`/wiki/gamma_city/`](https://qhqhterra.github.io/worldbuilding-wiki-kit/wiki/gamma_city/)（ガンマ自由市） |
+| **親子記事の自動集約（大陸 → 山脈・大河・平原）** | [`/wiki/alpha_continent/`](https://qhqhterra.github.io/worldbuilding-wiki-kit/wiki/alpha_continent/)（アルファ大陸） |
+| **DB探索ビュー（種別・地域・状態フィルタ＆検索・ソート）** | [`/db/`](https://qhqhterra.github.io/worldbuilding-wiki-kit/db/) |
+| **1ファイル中央管理カテゴリツリー（記事とカテゴリの分離・複数親DAG）** | [`/categories/`](https://qhqhterra.github.io/worldbuilding-wiki-kit/categories/) |
+| **未作成語（赤リンククリックで該当行へジャンプ＆強調）** | [`/stubs/`](https://qhqhterra.github.io/worldbuilding-wiki-kit/stubs/) |
+| **人物ページ（自己記事提出者のみ生成／未提出者はクレジット文字のみ）** | [`/authors/hogehoge/`](https://qhqhterra.github.io/worldbuilding-wiki-kit/authors/hogehoge/)（`執筆者:ほげほげ`） |
+| **AIエージェント・機械可読データ層** | [`/llms.txt`](https://qhqhterra.github.io/worldbuilding-wiki-kit/llms.txt) / [`/entities.json`](https://qhqhterra.github.io/worldbuilding-wiki-kit/entities.json) / [`/api/wiki/alphania.json`](https://qhqhterra.github.io/worldbuilding-wiki-kit/api/wiki/alphania.json) |
+
+---
+
+## 設計思想（このキットの約束ごと）
+
+- **薄く・決定論的・Node.js一本化**: システム内にLLMのAPI呼び出しを組み込みません。ビルドは100%オフライン・再現可能に動作します。
+- **表の見た目はMediaWiki（Wikipedia）の基本ビジュアル**: 白基調・左サイドバー・右寄せInfobox・自動目次・下部カテゴリ枠。左上のロゴ・サイト名・名前空間ラベル（`執筆者` / `参加者` / `利用者` 等）は `site.config.mjs` の1箇所で変更できます。
+- **編集者各自の最新LLMに自然言語の規範で任せる**: `guides/` 配下に作業規範とデータ仕様早見表（`guides/SCHEMA.md`）を同梱しています。リポジトリ全体を編集者手元のLLMへ読ませれば、投稿や変換を案内できます。
+- **優先序列のあるデータ構造**:
+  1. **完成品Wiki記事（`body.md` / `body_kind: article`）**: 没案・未確定メモを弾いた人間執筆の正本（最優先表示）。
+  2. **DB整理シート／未記事化レコード（`body_kind: factsheet` または `meta.yaml` のみ）**: 記事化前の整理素材やDB項目。
+  3. **任意のAI要約（`ai_summary.md`）**: 長大な完成品記事で必要な場合のみ任意設置（非正本・再生成可）。
 - **ライセンス分離**:
-  - プログラム・テンプレート（`src/`, `scripts/` 等）: **MIT License**（`LICENSE`）
+  - プログラム・テンプレート（`src/`, `scripts/`, `.github/` 等）: **MIT License**（`LICENSE`）
   - 創作データ（`data/` 配下）: **CC BY-SA 4.0**（`LICENSE-CONTENT.md`）
+
+---
+
+## 自分の世界へ作り変える最短3ステップ
+
+1. **`site.config.mjs` を編集**: サイト名・左上ロゴ・`labels.authorNamespace`・`profileMode`・`repositoryUrl`・（本番公開時は）`noindexTestMode: false` を設定します。
+2. **`data/` を自分の世界へ差し替え**: `data/entities/`, `data/categories.md`, `data/stubs.yaml`, `data/authors.yaml`, `data/profiles/`, `data/interwiki.yaml` を入れ替えます（全フィールド定義は [`guides/SCHEMA.md`](./guides/SCHEMA.md) を参照）。
+3. **GitHub Pages を有効化**: リポジトリの **Settings → Pages → Build and deployment → Source** を **`GitHub Actions`** に切り替えると、`main` ブランチへの反映ごとに自動ビルド＆公開されます。
 
 ---
 
@@ -38,25 +60,27 @@ MediaWiki（Wikipedia）由来の落ち着いた百科事典ビジュアルを�
 
 | パス | 役割 | 誰が触るか |
 | :--- | :--- | :--- |
-| `data/authors.yaml` | 執筆者マスタ（ID・表示名・旧名・役割） | 運営・編集者 |
-| `data/stubs.yaml` | 未作成の重要固有名詞台帳（赤リンク用） | 運営・編集者 |
-| `data/categories.md` | カテゴリツリー定義（1ファイル中央管理） | 運営・編集者（＋各自のLLM） |
-| `data/entities/<id>/` | 各エンティティ（`meta.yaml` / `body.md` / `ai_summary.md`） | 編集者（`body.md` は人間正本） |
-| `guides/` | 編集者・外部LLM向けの作業規範ドキュメント | 参照用・ルール改定時 |
-| `site.config.mjs` | サイト名・左上ロゴ・`noindex` 切替などの共通設定 | 立ち上げ時のみ |
-| `scripts/` | DBコンパイラ（`compile-db.mjs`）とXML変換器（`import-mw-xml.mjs`） | 普段は触らない |
-| `src/` | AstroページおよびMediaWiki風CSS | 普段は触らない |
+| `site.config.mjs` | サイト名・ロゴ・名前空間ラベル・`profileMode`・`noindex` 等の共通設定 | 管理者（立ち上げ時） |
+| `data/entities/<id>/` | 各エンティティ（`meta.yaml` ＋ 任意の `body.md` / `ai_summary.md`） | 編集者（`body.md` は人間正本） |
+| `data/categories.md` | カテゴリツリー定義（1ファイル中央管理・複数親DAG対応） | 運営・編集者（＋各自のLLM） |
+| `data/stubs.yaml` | 未作成の重要固有名詞台帳（赤リンク先：`/stubs/#<id>`） | 運営・編集者 |
+| `data/authors.yaml` | 人物ID・呼称の対照表（未登録クレジット文字列でもビルド可） | 運営・編集者（任意） |
+| `data/profiles/<id>.md` | 自己紹介記事（配置した人のみ `/authors/<id>/` ページ生成） | 希望する参加者（任意） |
+| `data/interwiki.yaml` | 他Wikiへのインターウィキ定義（`$1` / `oldid=$2` / `User:$1`） | 管理者・編集者 |
+| `guides/` | 外部LLM・編集者向けの総合ガイド・変換規範・スキーマ早見表（`SCHEMA.md`） | 参照用 |
+| `scripts/` | DBコンパイラ（`compile-db.mjs`）と MediaWiki XML 変換器（`import-mw-xml.mjs`） | 普段は触らない |
+| `src/` | Astro ページおよび MediaWiki 風スタイルシート | 普段は触らない |
 
 ---
 
-## ローカル動作確認（Node.js 22+ のみで完結）
+## ローカル動作確認（Node.js 22+ のみ）
 
 ```bash
 npm install
 npm run dev
 ```
 
-ビルド確認（`public/llms.txt`, `public/entities.json`, `public/category-report.md`, `dist/` を生成）：
+静的ビルド確認（`public/llms.txt`, `public/entities.json`, `public/api/wiki/*.json`, `public/category-report.md`, `dist/` を生成）：
 
 ```bash
 npm run build
@@ -68,22 +92,15 @@ npm run build
 
 ## MediaWiki XMLダンプからの初期取り込み（決定論的1段階変換）
 
-MediaWikiの `Special:Export` で取得したXMLから、過去リビジョン差分本文を破棄しつつ、**最新本文＋編集者ごとの編集回数集計＋CC帰属メタ情報**のみを `data/entities/` へ出力します。
+MediaWiki の `Special:Export` で取得した XML から、過去リビジョン差分本文を破棄しつつ、**最新本文＋固定版番号（`oldid`）・日時＋編集者ごとの編集回数集計＋CC帰属情報（`edit_history` 底の `kind: import` ＆引用時原文 `quoted_body`）**を `data/entities/` へ出力します。
 
 ```bash
 node scripts/import-mw-xml.mjs path/to/export.xml \
-  --source-wiki "旧Wiki名" \
-  --base-url "https://example.org/wiki/" \
+  --interwiki example_mw \
   --source-license "CC BY-SA 4.0" \
-  --forked-by user_alpha
+  --forked-by hogehoge
 ```
 
-取り込んだ直後のMediaWiki記法や独自Infoboxの分解は、スクリプトに無理やり書かず、[`guides/mediawiki_to_data.md`](./guides/mediawiki_to_data.md) を手元のLLMに渡して整形してください。
+（インターウィキ未登録のWikiの場合は `--source-wiki "旧Wiki名" --base-url "https://example.org/wiki/"` を指定します。）
 
----
-
-## GitHub Pages 公開設定
-
-1. リポジトリの **Settings → Pages → Build and deployment → Source** を **`GitHub Actions`** に設定します。
-2. `main` ブランチへ push すると `.github/workflows/deploy.yml` が自動実行され、公開URLへ反映されます。
-3. 本番公開する準備が整ったら、`site.config.mjs` の `noindexTestMode` を `false` に変更してください。
+取り込み後の Wikitext 整形や Infobox 分解は、[`guides/mediawiki_to_data.md`](./guides/mediawiki_to_data.md) と [`guides/SCHEMA.md`](./guides/SCHEMA.md) を手元のLLMへ渡して行ってください。

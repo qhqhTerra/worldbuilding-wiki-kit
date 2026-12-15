@@ -7,6 +7,14 @@ const base = db.base_prefix || '';
 const completedArticles = db.entities.filter((e) => e.body_kind === 'article');
 const factsheets = db.entities.filter((e) => e.body_kind === 'factsheet');
 const dbOnly = db.entities.filter((e) => e.body_kind === 'none');
+const profileAuthors = db.authors.filter((a) => a.has_profile_page);
+const authorNsLabel = siteConfig.labels?.authorNamespace || '参加者';
+
+const catMap = Object.fromEntries(db.categories.map((c) => [c.id, c]));
+const rootCategory = db.category_root_ids?.[0] ? catMap[db.category_root_ids[0]] : null;
+const topCategories = rootCategory
+  ? (rootCategory.child_ids || []).map((cid) => catMap[cid]).filter(Boolean)
+  : db.categories.slice(0, 8);
 ---
 <BaseLayout title="メインページ" activeTab="main">
   <h1>メインページ</h1>
@@ -15,13 +23,13 @@ const dbOnly = db.entities.filter((e) => e.body_kind === 'none');
   <div class="mp-banner">
     <p style="margin:0;">
       このサイトは、裏方の構造化データ（<code>data/</code>）から
-      <strong>①完成品Wiki記事（優先表示）</strong>・<strong>②データベース整理シート／未記事化レコード（DB探索ビュー）</strong>・<strong>③AIエージェント向けデータ層（<code>llms.txt</code> / <code>entities.json</code>）</strong>を自動生成する共同創作基盤です。
+      <strong>①完成品Wiki記事（優先表示）</strong>・<strong>②データベース整理シート／未記事化レコード（DB探索ビュー）</strong>・<strong>③AIエージェント向けデータ層（<code>llms.txt</code> / <code>entities.json</code>）</strong>を自動生成する共同創作基盤の動作サンプルです。
     </p>
     <p style="margin:0.45rem 0 0; font-size:0.86rem; color:var(--mw-muted);">
       登録エンティティ: <strong>{db.entities.length}件</strong>（Wiki記事 {completedArticles.length}件 / DB整理シート {factsheets.length}件 / DB登録のみ {dbOnly.length}件）
       ｜ カテゴリ: <strong>{db.categories.length}件</strong>
       ｜ 未作成語: <strong>{db.stubs.length}件</strong>
-      ｜ 執筆者: <strong>{db.authors.length}名</strong>
+      ｜ {authorNsLabel}ページ: <strong>{profileAuthors.length}名</strong>
     </p>
   </div>
 
@@ -33,7 +41,7 @@ const dbOnly = db.entities.filter((e) => e.body_kind === 'none');
           {completedArticles.map((e) => (
             <li>
               <a class="wiki-link" href={`${base}/wiki/${e.id}`}>{e.name}</a>
-              <span style="color:var(--mw-muted); font-size:0.85em;">（{e.status || e.canon_level}）</span>
+              <span style="color:var(--mw-muted); font-size:0.85em;">（{e.type || '—'} / {e.status || e.canon_level}）</span>
             </li>
           ))}
         </ul>
@@ -45,7 +53,7 @@ const dbOnly = db.entities.filter((e) => e.body_kind === 'none');
       <div class="mp-box-body">
         {factsheets.length > 0 && (
           <>
-            <div style="font-size:0.84rem; font-weight:700; color:var(--mw-muted); margin-bottom:0.25rem;">DB整理シート（ファクトシート）</div>
+            <div style="font-size:0.84rem; font-weight:700; color:var(--mw-muted); margin-bottom:0.25rem;">DB整理シート</div>
             <ul>
               {factsheets.map((e) => (
                 <li>
@@ -80,25 +88,38 @@ const dbOnly = db.entities.filter((e) => e.body_kind === 'none');
       <div class="mp-box-header">カテゴリから辿る</div>
       <div class="mp-box-body">
         <ul>
-          {db.categories.map((c) => (
+          {topCategories.map((c) => (
             <li>
-              <a href={`${base}/categories/${c.id}`}>{c.name}</a>
-              <span style="color:var(--mw-muted); font-size:0.85em;">（{c.entities.length}件）</span>
+              <a href={`${base}/categories/${c.id}`}><strong>{c.name}</strong></a>
+              {c.child_ids?.length > 0 && (
+                <span style="color:var(--mw-muted); font-size:0.84em;">（下位カテゴリ {c.child_ids.length}件）</span>
+              )}
             </li>
           ))}
         </ul>
         <p style="margin-top:0.5rem;">
-          <a href={`${base}/categories/`}>→ 全体のカテゴリツリーを見る</a>
+          <a href={`${base}/categories/`}>→ 全体のカテゴリツリー（全{db.categories.length}件）を見る</a>
         </p>
       </div>
     </section>
 
     <section class="mp-box">
-      <div class="mp-box-header">編集者・外部AIエージェント向け</div>
+      <div class="mp-box-header">{authorNsLabel}・編集者・AI向け案内</div>
       <div class="mp-box-body">
+        {profileAuthors.length > 0 && (
+          <p style="margin:0 0 0.5rem; font-size:0.88rem;">
+            公開中の{authorNsLabel}ページ:{' '}
+            {profileAuthors.map((a, idx) => (
+              <>
+                {idx > 0 && '、'}
+                <a href={`${base}/authors/${a.id}`}>{a.namespace_label || authorNsLabel}:{a.display_name}</a>
+              </>
+            ))}
+          </p>
+        )}
         <ul>
           <li><a href={`${base}/llms.txt`}>llms.txt（サイト構造・全記事URL索引）</a></li>
-          <li><a href={`${base}/entities.json`}>entities.json（3層分離・構造化DB正本JSON）</a></li>
+          <li><a href={`${base}/entities.json`}>entities.json（構造化DB正本JSON）</a></li>
           <li><a href={`${base}/category-report.md`}>category-report.md（カテゴリ所属一覧）</a></li>
           <li><a href={`${base}/stubs/`}>未作成語（赤リンク）と言及元一覧</a></li>
         </ul>

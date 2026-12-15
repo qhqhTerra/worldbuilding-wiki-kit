@@ -5,13 +5,29 @@ import db from '../../generated/db.json';
 const base = db.base_prefix || '';
 const regions = [...new Set(db.entities.map((e) => e.region).filter(Boolean))];
 const types = [...new Set(db.entities.map((e) => e.type).filter(Boolean))];
+
+function formatHighlights(e) {
+  const parts = [];
+  if (e.government) parts.push(`政体: ${e.government}`);
+  if (e.capital) parts.push(`首都: ${e.capital}`);
+  if (typeof e.population === 'number') parts.push(`人口: ${e.population.toLocaleString('ja-JP')}`);
+  if (typeof e.area_km2 === 'number' && !e.government) {
+    parts.push(`面積: ${e.area_km2.toLocaleString('ja-JP')} km²`);
+  }
+  if (e.extra_infobox && typeof e.extra_infobox === 'object') {
+    for (const [k, v] of Object.entries(e.extra_infobox).slice(0, 2)) {
+      parts.push(`${k}: ${v}`);
+    }
+  }
+  return parts.length > 0 ? parts.join(' ／ ') : '—';
+}
 ---
 <BaseLayout title="DB探索ビュー" activeTab="db">
   <h1>DB探索ビュー</h1>
   <p class="mw-site-sub">Wiki記事（完成品）・DB整理シート・未記事化レコードを含む全エンティティ一覧</p>
 
   <div class="db-controls">
-    <input id="q" type="search" placeholder="名称・別名・旧称・番号・首都・追記で検索..." style="min-width:260px;" />
+    <input id="q" type="search" placeholder="名称・別名・旧称・地域・属性・追記で検索..." style="min-width:260px;" />
     <select id="filter-state">
       <option value="">層・状態：すべて</option>
       <option value="article">Wiki記事（完成品）のみ</option>
@@ -29,33 +45,37 @@ const types = [...new Set(db.entities.map((e) => e.type).filter(Boolean))];
     <select id="sort-by">
       <option value="state">並べ替え：完成品Wiki記事優先</option>
       <option value="name">並べ替え：名称順</option>
-      <option value="population_desc">並べ替え：人口の多い順</option>
+      <option value="type">並べ替え：種別順</option>
     </select>
   </div>
 
   <table class="wikitable">
     <thead>
       <tr>
-        <th>番号</th>
         <th>名称</th>
         <th>種別</th>
         <th>層・状態</th>
         <th>地域 / 時代</th>
-        <th>政体 / 首都</th>
-        <th>正史区分 / 稼働</th>
+        <th>主な属性</th>
+        <th>状態・区分</th>
       </tr>
     </thead>
     <tbody id="db-rows">
       {db.entities.map((e) => {
         const memoText = (e.addenda || []).map((a) => a.text || '').join(' ');
+        const extraText = e.extra_infobox && typeof e.extra_infobox === 'object'
+          ? Object.entries(e.extra_infobox).flat().join(' ')
+          : '';
         const searchIndex = [
           e.code || '',
           e.name,
           ...(e.aliases || []),
           ...(e.deprecated_aliases || []),
+          e.type || '',
           e.region || '',
           e.capital || '',
           e.government || '',
+          extraText,
           memoText,
         ]
           .join(' ')
@@ -73,10 +93,9 @@ const types = [...new Set(db.entities.map((e) => e.type).filter(Boolean))];
             data-type={e.type || ''}
             data-region={e.region || ''}
             data-name={e.name}
-            data-pop={e.population ?? -1}
           >
-            <td><code>{e.code || '—'}</code></td>
             <td>
+              {e.code && <code style="margin-right:0.25rem;">[{e.code}]</code>}
               <a class={e.has_article ? 'wiki-link' : 'wiki-link db-only-link'} href={`${base}/wiki/${e.id}`}>
                 <strong>{e.name}</strong>
               </a>
@@ -87,7 +106,7 @@ const types = [...new Set(db.entities.map((e) => e.type).filter(Boolean))];
             <td><code>{e.type || '—'}</code></td>
             <td>{kindLabel}</td>
             <td>{e.region || '—'} / {e.era || '—'}</td>
-            <td>{e.government || '—'} / {e.capital || '—'}</td>
+            <td style="font-size:0.84rem;">{formatHighlights(e)}</td>
             <td>
               {e.status || e.canon_level}
               {e.activity_status && <div style="font-size:0.78rem; color:var(--mw-muted);">稼働: {e.activity_status}</div>}
@@ -116,8 +135,9 @@ const types = [...new Set(db.entities.map((e) => e.type).filter(Boolean))];
       const rows = Array.from(tbody.querySelectorAll('tr'));
 
       rows.sort((a, b) => {
-        if (sb.value === 'population_desc') {
-          return Number(b.dataset.pop) - Number(a.dataset.pop);
+        if (sb.value === 'type') {
+          const cmp = (a.dataset.type || '').localeCompare(b.dataset.type || '', 'en');
+          if (cmp !== 0) return cmp;
         }
         if (sb.value === 'state') {
           const ra = stateRank[a.dataset.state] ?? 9;
