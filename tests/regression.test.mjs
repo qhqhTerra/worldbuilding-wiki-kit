@@ -395,7 +395,7 @@ body_kind: article
     assert.ok(ent.body_html.includes('<details><summary>開閉枠</summary>'));
     assert.ok(ent.body_html.includes('<table class="wikitable">'));
     assert.ok(ent.body_html.includes('colspan="2"'));
-    assert.ok(ent.body_html.includes('src="/media/entities/sanitize_case/images/local-map.png"'));
+    assert.ok(ent.body_html.includes(`src="${db.base_prefix}/media/entities/sanitize_case/images/local-map.png"`));
 
     // Compiler HTML intact
     assert.ok(ent.body_html.includes('<h2 id="正常見出し">正常見出し</h2>'));
@@ -619,10 +619,11 @@ body_kind: article
     // alt-only image must NOT duplicate alt into figcaption
     assert.ok(!ent1.body_html.includes('<figcaption>代替テキストのみの旗</figcaption>'));
     // titled standalone image becomes figure/figcaption
-    assert.ok(ent1.body_html.includes('<figure class="mw-thumb"><img src="/media/entities/media_case/flag.svg" alt="キャプション付き旗" loading="lazy"><figcaption>正式な国旗</figcaption></figure>'));
+    const bp = db1.base_prefix || '';
+    assert.ok(ent1.body_html.includes(`<figure class="mw-thumb"><img src="${bp}/media/entities/media_case/flag.svg" alt="キャプション付き旗" loading="lazy"><figcaption>正式な国旗</figcaption></figure>`));
     // explicit figure class preserved and encoded shared URL resolved
     assert.ok(ent1.body_html.includes('<figure class="mw-thumb mw-thumb-right">'));
-    assert.ok(ent1.body_html.includes('/media/%E4%B8%96%E7%95%8C%20%E5%9C%B0%E5%9B%B3.png'));
+    assert.ok(ent1.body_html.includes(`${bp}/media/%E4%B8%96%E7%95%8C%20%E5%9C%B0%E5%9B%B3.png`));
     // allowWikimediaCommons: false degrades Commons image into text link (no Special:FilePath img)
     assert.ok(!ent1.body_html.includes('Special:FilePath'));
     assert.ok(ent1.body_html.includes('https://commons.wikimedia.org/wiki/File:Sample_Mountain.jpg'));
