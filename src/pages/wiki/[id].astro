@@ -17,6 +17,13 @@ const entityCategories = (entity.categories || []).map((cid) => categoryMap[cid]
 const extraInfobox = entity.extra_infobox && typeof entity.extra_infobox === 'object'
   ? Object.entries(entity.extra_infobox)
   : [];
+
+const bodyKindLabel =
+  entity.body_kind === 'article'
+    ? 'Wiki記事（完成品）'
+    : entity.body_kind === 'factsheet'
+      ? 'DB整理シート（未記事化）'
+      : 'DB登録のみ（未記事化）';
 ---
 <BaseLayout
   title={entity.name}
@@ -30,13 +37,17 @@ const extraInfobox = entity.extra_infobox && typeof entity.extra_infobox === 'ob
     </div>
   )}
 
-  <h1>{entity.name}</h1>
+  <h1>
+    {entity.code && <span style="font-family:sans-serif; font-size:0.65em; color:var(--mw-muted); margin-right:0.35rem;">[{entity.code}]</span>}
+    {entity.name}
+  </h1>
   <p class="mw-site-sub">
     {siteConfig.siteName} より
-    ｜ {entity.has_article ? 'Wiki記事' : 'DB登録のみ（未記事化）'}
-    ｜ 正史区分: {entity.status || '未設定'}
+    ｜ {bodyKindLabel}
+    ｜ 正史区分: {entity.status || entity.canon_level}
+    {entity.activity_status && <> ｜ 稼働: {entity.activity_status}</>}
     {primary && (
-      <> ｜ 主執筆: <a href={`${base}/authors/${primary.id}`}>{primary.display_name}</a></>
+      <> ｜ 主担当: <a href={`${base}/authors/${primary.id}`}>{primary.display_name}</a></>
     )}
     {!primary && entity.import_meta?.original_contributors?.length > 0 && (
       <> ｜ 移行元編集者: {entity.import_meta.original_contributors.length}名（下部来歴参照）</>
@@ -51,9 +62,16 @@ const extraInfobox = entity.extra_infobox && typeof entity.extra_infobox === 'ob
       </tr>
     </thead>
     <tbody>
-      <tr><th>ID / 種別</th><td><code>{entity.id}</code> ({entity.type || '—'})</td></tr>
+      <tr>
+        <th>ID / 種別</th>
+        <td>
+          <code>{entity.id}</code>
+          {entity.code && <> / <strong>{entity.code}</strong></>}
+          {' '}({entity.type || '—'})
+        </td>
+      </tr>
       {entity.aliases?.length > 0 && (
-        <tr><th>別名</th><td>{entity.aliases.join('、')}</td></tr>
+        <tr><th>別名・略称</th><td>{entity.aliases.join('、')}</td></tr>
       )}
       <tr><th>地域</th><td>{entity.region || '—'}</td></tr>
       <tr><th>時代</th><td>{entity.era || '—'}</td></tr>
@@ -71,12 +89,22 @@ const extraInfobox = entity.extra_infobox && typeof entity.extra_infobox === 'ob
       {extraInfobox.map(([k, v]) => (
         <tr><th>{k}</th><td>{String(v)}</td></tr>
       ))}
+      {entity.activity_status && (
+        <tr><th>稼働状態</th><td>{entity.activity_status}</td></tr>
+      )}
       <tr>
         <th>審査証跡</th>
         <td>{entity.reviewed_by ? `${entity.reviewed_by} (${entity.reviewed_at || ''})` : '未審査'}</td>
       </tr>
     </tbody>
   </table>
+
+  {/* Notice for DB-only or factsheet stage */}
+  {entity.body_kind === 'factsheet' && (
+    <div class="ambox">
+      このページは<strong>データベース整理シート</strong>（一次ログから抽出した現行設定の要約）です。まだ百科事典形式のWiki記事へ書き起こされていません。未確定メモや旧設定は下部の折りたたみ枠に分離しています。
+    </div>
+  )}
 
   {/* Layer 1: AI Summary (non-canonical) */}
   {entity.ai_summary_md && (
@@ -106,7 +134,7 @@ const extraInfobox = entity.extra_infobox && typeof entity.extra_infobox === 'ob
 
   {/* Layer 2: Human Canonical Body */}
   {entity.has_article ? (
-    <article data-layer="human-body" data-canonical="true" set:html={entity.body_html} />
+    <article data-layer="human-body" data-body-kind={entity.body_kind} data-canonical="true" set:html={entity.body_html} />
   ) : (
     <div class="ambox ambox-warn" data-layer="human-body" data-canonical="true">
       この項目は現在<strong>データベース登録のみ（未記事化）</strong>です。右の基本データ、および下部の追加情報・他記事からの言及を参照してください。
@@ -124,6 +152,21 @@ const extraInfobox = entity.extra_infobox && typeof entity.extra_infobox === 'ob
           </li>
         ))}
       </ul>
+    </section>
+  )}
+
+  {/* Footnotes (MediaWiki References style) */}
+  {entity.footnotes?.length > 0 && (
+    <section class="mw-clearfix mw-footnotes" id="references">
+      <h2>出典・脚注</h2>
+      <ol>
+        {entity.footnotes.map((fn) => (
+          <li id={`fn-${fn.num}`}>
+            <a href={`#fnref-${fn.num}`} aria-label="本文へ戻る">^</a>{' '}
+            <span set:html={fn.html || fn.text} />
+          </li>
+        ))}
+      </ol>
     </section>
   )}
 
@@ -154,6 +197,46 @@ const extraInfobox = entity.extra_infobox && typeof entity.extra_infobox === 'ob
     )}
   </section>
 
+  {/* Separated Non-Canon DB Drawers: Ideas & Deprecated Notes (collapsed by default) */}
+  {(entity.ideas?.length > 0 || entity.deprecated_notes?.length > 0) && (
+    <section class="mw-clearfix" data-layer="non-canon-db" data-canonical="false">
+      <h2>データベース保管メモ（未確定アイディア・旧設定）</h2>
+      <p style="font-size:0.84rem; color:var(--mw-muted); margin-top:0;">
+        以下は正史本文から分離して保管している未確定案・撤回済み設定です。正史として確定扱いしないでください。
+      </p>
+
+      {entity.ideas?.length > 0 && (
+        <details class="mw-db-drawer">
+          <summary>未確定の提案・検討中メモ（{entity.ideas.length}件）</summary>
+          <ul style="margin-top:0.5rem;">
+            {entity.ideas.map((item) => (
+              <li>
+                {item.title && <strong>{item.title}: </strong>}
+                {item.text}
+                {item.source && <span style="color:var(--mw-muted); font-size:0.84em;">（出典: {item.source}）</span>}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
+      {entity.deprecated_notes?.length > 0 && (
+        <details class="mw-db-drawer">
+          <summary>変更・撤回された旧設定（{entity.deprecated_notes.length}件）</summary>
+          <ul style="margin-top:0.5rem;">
+            {entity.deprecated_notes.map((item) => (
+              <li>
+                {item.title && <strong>{item.title}: </strong>}
+                {item.text}
+                {item.source && <span style="color:var(--mw-muted); font-size:0.84em;">（出典: {item.source}）</span>}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
+  )}
+
   {/* Backlinks */}
   <section>
     <h2>この項目に言及しているページ</h2>
@@ -182,9 +265,50 @@ const extraInfobox = entity.extra_infobox && typeof entity.extra_infobox === 'ob
     )}
   </div>
 
-  {/* CC BY-SA 4.0 Attribution & Machine-readable links */}
+  {/* Attribution, Edit History & Machine-readable Provenance */}
   <div class="mw-provenance">
-    <strong>権利・来歴・機械可読参照</strong>
+    <strong>権利・編集履歴・来歴・機械可読参照</strong>
+
+    {entity.contributors?.length > 0 && (
+      <p style="margin:0.35rem 0;">
+        関与者（クレジット）:{' '}
+        {entity.contributors.map((c, idx) => {
+          const auth = authorMap[c.author];
+          return (
+            <>
+              {idx > 0 && '、'}
+              {auth ? <a href={`${base}/authors/${auth.id}`}>{auth.display_name}</a> : c.author}
+              {c.role && `（${c.role}）`}
+            </>
+          );
+        })}
+      </p>
+    )}
+
+    {entity.edit_history?.length > 0 && (
+      <details style="margin:0.35rem 0;">
+        <summary style="cursor:pointer;">編集履歴を表示（{entity.edit_history.length}件）</summary>
+        <ul style="margin:0.35rem 0 0; padding-left:1.25rem;">
+          {entity.edit_history.map((h) => {
+            const ed = authorMap[h.editor];
+            return (
+              <li>
+                <strong>{h.date}</strong> —{' '}
+                {ed ? <a href={`${base}/authors/${ed.id}`}>{ed.display_name}</a> : h.editor}: {h.summary}
+              </li>
+            );
+          })}
+        </ul>
+      </details>
+    )}
+
+    {entity.provenance && (
+      <p style="margin:0.35rem 0;">
+        データベース来歴: {entity.provenance.derived_from?.join(', ')}
+        {entity.provenance.upstream_origin && <> ／ 上流原本: {entity.provenance.upstream_origin}</>}
+      </p>
+    )}
+
     {entity.import_meta && (
       <p style="margin:0.35rem 0;">
         元データ: <a href={entity.import_meta.source_url}>{entity.import_meta.source_wiki}</a>
@@ -197,6 +321,7 @@ const extraInfobox = entity.extra_infobox && typeof entity.extra_infobox === 'ob
         )}
       </p>
     )}
+
     <p style="margin:0.35rem 0 0;">
       このページの構造化JSON: <a href={`${base}/api/wiki/${entity.id}.json`}>{base}/api/wiki/{entity.id}.json</a>
       ｜ 全体JSON: <a href={`${base}/entities.json`}>{base}/entities.json</a>

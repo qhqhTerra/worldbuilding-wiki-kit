@@ -3,8 +3,16 @@ authors:
   - id: user_alpha
     display_name: アルファ
     former_names: ["Alpha_old"]
-    role: 運営・設定統括
+    role: 運営・設定統括（ダミー）
   - id: user_beta
     display_name: ベータ
     former_names: []
-    role: 参加創作者
+    role: 参加創作者（ダミー）
+  - id: iukinkra02
+    display_name: オガネソン
+    former_names: []
+    role: 国家担当（フィロコン諸邦州連邦共和国 ほか）
+  - id: qhqhterra
+    display_name: タクタク・テラ
+    former_names: ["qhqh123"]
+    role: 運営・データベース整備責任者

@@ -58,6 +58,58 @@ function escapeRegex(str) {
 }
 
 /**
+ * Minimal Markdown footnotes extractor: [^id] references & [^id]: text definitions
+ */
+function extractAndResolveFootnotes(mdBody) {
+  const defs = new Map();
+  const bodyLines = [];
+  for (const line of mdBody.split('\n')) {
+    const defMatch = line.match(/^\[\^([^\]]+)\]:\s*(.+)$/);
+    if (defMatch) {
+      defs.set(defMatch[1].trim(), defMatch[2].trim());
+    } else {
+      bodyLines.push(line);
+    }
+  }
+
+  const orderedFootnotes = [];
+  const keyToIndex = new Map();
+
+  const replacedMd = bodyLines.join('\n').replace(/\[\^([^\]]+)\]/g, (full, rawKey) => {
+    const key = rawKey.trim();
+    if (!defs.has(key)) return full;
+    if (!keyToIndex.has(key)) {
+      const num = orderedFootnotes.length + 1;
+      keyToIndex.set(key, num);
+      orderedFootnotes.push({
+        num,
+        key,
+        text: defs.get(key),
+        html: marked.parseInline(defs.get(key)),
+      });
+    }
+    const num = keyToIndex.get(key);
+    return `<sup class="fn-ref" id="fnref-${num}"><a href="#fn-${num}">[${num}]</a></sup>`;
+  });
+
+  return { md: replacedMd, footnotes: orderedFootnotes };
+}
+
+/**
+ * Convert inline [要検討: ...] / [要検討] / [未判定] markers into MediaWiki-style superscript tags
+ */
+function convertReviewTags(mdBody) {
+  const reviewItems = [];
+  const converted = mdBody.replace(/\[(要検討|未判定)(?:[:：]\s*([^\]]+))?\]/g, (full, kind, detail) => {
+    const cleanDetail = (detail || '').trim();
+    reviewItems.push({ kind, detail: cleanDetail || kind });
+    const title = cleanDetail ? `${kind}: ${cleanDetail}` : kind;
+    return `<sup class="needs-review" title="${escapeHtml(title)}">[${escapeHtml(kind)}]</sup>`;
+  });
+  return { md: converted, reviewItems };
+}
+
+/**
  * Parse data/categories.md (central indented Markdown taxonomy + DAG references)
  */
 function parseCategoriesMarkdown(mdText, warnings) {
@@ -68,8 +120,8 @@ function parseCategoriesMarkdown(mdText, warnings) {
 
   const nodes = new Map();
   const rootIds = [];
-  const stack = []; // { indent, id }
-  const pendingEdges = []; // { parentId, childId }
+  const stack = [];
+  const pendingEdges = [];
 
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i];
@@ -84,17 +136,13 @@ function parseCategoriesMarkdown(mdText, warnings) {
     }
     const parentId = stack.length > 0 ? stack[stack.length - 1].id : null;
 
-    // DAG reference: - @existing_category_id
     const refMatch = content.match(/^@([a-zA-Z0-9_-]+)$/);
     if (refMatch) {
       const targetId = refMatch[1];
-      if (parentId) {
-        pendingEdges.push({ parentId, childId: targetId });
-      }
+      if (parentId) pendingEdges.push({ parentId, childId: targetId });
       continue;
     }
 
-    // Standard node: - Display Name [id: cat_id, main: entity_id]
     const defMatch = content.match(/^(.+?)\s*\[([^\]]+)\]\s*$/);
     let name = content;
     let id = '';
@@ -129,11 +177,8 @@ function parseCategoriesMarkdown(mdText, warnings) {
       });
     }
 
-    if (parentId) {
-      pendingEdges.push({ parentId, childId: id });
-    } else if (!rootIds.includes(id)) {
-      rootIds.push(id);
-    }
+    if (parentId) pendingEdges.push({ parentId, childId: id });
+    else if (!rootIds.includes(id)) rootIds.push(id);
 
     stack.push({ indent, id });
   }
@@ -164,9 +209,7 @@ function resolveExplicitLinks(mdBody, selfId, lookupMap, basePrefix) {
     if (!info) {
       return `<span class="stub-link" title="未登録のリンク先: ${escapeHtml(targetKey)}">${escapeHtml(label)}</span>`;
     }
-    if (info.target_id === selfId) {
-      return escapeHtml(label);
-    }
+    if (info.target_id === selfId) return escapeHtml(label);
     explicitLinkedIds.add(info.target_id);
     if (info.is_stub) {
       return `<span class="stub-link" title="未作成語（スタブ）: ${escapeHtml(info.note)}">${escapeHtml(label)}</span>`;
@@ -194,7 +237,7 @@ function addHeadingIdsAndExtractToc(htmlStr) {
 }
 
 /**
- * Auto-link text nodes (longest-match first, once per target per page, skip headings/links/code)
+ * Auto-link text nodes (longest-match first, once per target per page, skip headings/links/code/sup)
  */
 function applyAutoLinks(htmlStr, selfId, autoTerms, preLinkedIds, basePrefix) {
   const linkedTargets = new Set(preLinkedIds);
@@ -209,7 +252,7 @@ function applyAutoLinks(htmlStr, selfId, autoTerms, preLinkedIds, basePrefix) {
   const termMap = new Map(validTerms.map((t) => [t.term, t]));
 
   const tokens = htmlStr.split(/(<[^>]+>)/g);
-  const skipTags = new Set(['h1', 'h2', 'h3', 'h4', 'a', 'code', 'pre']);
+  const skipTags = new Set(['h1', 'h2', 'h3', 'h4', 'a', 'code', 'pre', 'sup']);
   let skipDepth = 0;
 
   const result = tokens.map((tok) => {
@@ -249,7 +292,6 @@ function main() {
   const warnings = [];
   const errors = [];
 
-  // Base path & absolute origin (GitHub Actions / Pages aware)
   const repoEnv = process.env.GITHUB_REPOSITORY || '';
   let basePrefix = '';
   let siteOrigin = siteConfig.fallbackSiteOrigin.replace(/\/+$/, '');
@@ -280,7 +322,7 @@ function main() {
   const { categories, rootIds: categoryRootIds } = parseCategoriesMarkdown(categoriesMd, warnings);
   const categoryMap = new Map(categories.map((c) => [c.id, c]));
 
-  // 4. Entities (strict filenames: meta.yaml, body.md, ai_summary.md)
+  // 4. Entities
   const entities = [];
   const seenEntityIds = new Set();
 
@@ -327,6 +369,11 @@ function main() {
         }
       }
 
+      const contributors = Array.isArray(meta.contributors) ? meta.contributors : [];
+      const editHistory = Array.isArray(meta.edit_history) ? meta.edit_history : [];
+      const deprecatedNotes = Array.isArray(meta.deprecated_notes) ? meta.deprecated_notes : [];
+      const ideas = Array.isArray(meta.ideas) ? meta.ideas : [];
+
       const pop = meta.population;
       const area = meta.area_km2;
       const density =
@@ -334,17 +381,37 @@ function main() {
           ? Math.round((pop / area) * 10) / 10
           : null;
 
+      // canon_level: canonical | provisional | idea | deprecated (default inferred for backwards compat)
+      const canonLevel =
+        meta.canon_level ||
+        (meta.status === '正史確定' ? 'canonical' : 'provisional');
+
+      // body_kind: article (completed Wiki article) | factsheet (structured DB sheet) | none
+      const bodyKind = bodyMd
+        ? bodyMeta.body_kind || 'article'
+        : 'none';
+
       entities.push({
         ...meta,
+        canon_level: canonLevel,
+        body_kind: bodyKind,
         aliases: Array.isArray(meta.aliases) ? meta.aliases : [],
+        deprecated_aliases: Array.isArray(meta.deprecated_aliases) ? meta.deprecated_aliases : [],
         categories: Array.isArray(meta.categories) ? meta.categories : [],
         addenda,
+        contributors,
+        edit_history: editHistory,
+        deprecated_notes: deprecatedNotes,
+        ideas,
         folder_name: folderName,
         has_article: Boolean(bodyMd),
+        is_completed_article: Boolean(bodyMd) && bodyKind === 'article',
         body_meta: bodyMeta,
         body_md: bodyMd,
         body_html: '',
         toc: [],
+        footnotes: [],
+        review_items: [],
         ai_summary_meta: aiMeta,
         ai_summary_md: aiBody,
         density_per_km2: density,
@@ -362,7 +429,7 @@ function main() {
 
   const entityMap = new Map(entities.map((e) => [e.id, e]));
 
-  // 5. Link parent-child sub_articles & category memberships
+  // 5. Parent-child & category memberships
   const uncategorizedEntities = [];
   for (const e of entities) {
     if (e.parent_id && entityMap.has(e.parent_id)) {
@@ -380,7 +447,13 @@ function main() {
         warnings.push(`[WARN] Entity "${e.id}" references undefined category "${catId}".`);
         continue;
       }
-      cat.entities.push({ id: e.id, name: e.name, has_article: e.has_article, type: e.type || '' });
+      cat.entities.push({
+        id: e.id,
+        name: e.name,
+        has_article: e.has_article,
+        body_kind: e.body_kind,
+        type: e.type || '',
+      });
       validCatCount += 1;
     }
     if (validCatCount === 0) {
@@ -388,7 +461,6 @@ function main() {
     }
   }
 
-  // Attach main entity metadata to categories
   for (const cat of categories) {
     if (cat.main_entity_id) {
       const mainEnt = entityMap.get(cat.main_entity_id);
@@ -400,13 +472,14 @@ function main() {
     }
   }
 
-  // 6. Build lookup dictionary (for explicit [[...]] links and auto-linking)
+  // 6. Build lookup dictionary (exclude idea/deprecated entities and deprecated_aliases from auto-links)
   const explicitLookup = new Map();
   const autoTerms = [];
   const seenAutoTerms = new Map();
 
   for (const e of entities) {
     const mode = e.link_mode || 'auto';
+    const allowAutoByCanon = e.canon_level !== 'idea' && e.canon_level !== 'deprecated';
     const info = {
       target_id: e.id,
       has_article: e.has_article,
@@ -414,7 +487,6 @@ function main() {
       note: '',
     };
 
-    // Allow explicit [[id]], [[name]], [[alias]] unless disabled
     if (mode !== 'disabled') {
       explicitLookup.set(e.id, info);
       for (const candidate of [e.name, ...e.aliases]) {
@@ -424,7 +496,7 @@ function main() {
       }
     }
 
-    if (mode === 'auto') {
+    if (mode === 'auto' && allowAutoByCanon) {
       for (const term of [e.name, ...e.aliases]) {
         if (!term) continue;
         if (seenAutoTerms.has(term) && seenAutoTerms.get(term) !== e.id) {
@@ -457,13 +529,15 @@ function main() {
 
   autoTerms.sort((a, b) => b.term.length - a.term.length);
 
-  // 7. Convert Markdown, apply links, extract TOC, collect backlinks
+  // 7. Convert Markdown, footnotes, review tags, links, TOC, backlinks
   marked.setOptions({ gfm: true, breaks: false });
 
   for (const e of entities) {
     if (e.has_article) {
+      const { md: withFootnotes, footnotes } = extractAndResolveFootnotes(e.body_md);
+      const { md: withReviewTags, reviewItems } = convertReviewTags(withFootnotes);
       const { md: withExplicit, explicitLinkedIds } = resolveExplicitLinks(
-        e.body_md,
+        withReviewTags,
         e.id,
         explicitLookup,
         basePrefix
@@ -480,6 +554,8 @@ function main() {
 
       e.body_html = linkedHtml;
       e.toc = toc;
+      e.footnotes = footnotes;
+      e.review_items = reviewItems;
       e.references = referencedIds;
 
       for (const refId of referencedIds) {
@@ -497,7 +573,6 @@ function main() {
       }
     }
 
-    // Backlinks from addenda text (name + aliases)
     for (const add of e.addenda) {
       const txt = add.text || '';
       for (const other of entities) {
@@ -520,16 +595,45 @@ function main() {
     }
   }
 
-  // 8. Author contribution profiles
+  // 8. Author contribution profiles (primary_author + contributors + edit_history + addenda)
   const authorProfiles = authors.map((a) => {
+    const aid = a.id;
     const authored = entities
-      .filter((e) => e.primary_author === a.id)
-      .map((e) => ({ id: e.id, name: e.name, has_article: e.has_article }));
+      .filter((e) => e.primary_author === aid)
+      .map((e) => ({ id: e.id, name: e.name, has_article: e.has_article, body_kind: e.body_kind }));
+
+    const contributed = [];
+    for (const e of entities) {
+      const roleEntry = (e.contributors || []).find((c) => c.author === aid);
+      if (roleEntry && e.primary_author !== aid) {
+        contributed.push({
+          id: e.id,
+          name: e.name,
+          role: roleEntry.role || '編集協力',
+          has_article: e.has_article,
+        });
+      }
+    }
+
+    const editLog = [];
+    for (const e of entities) {
+      for (const h of e.edit_history || []) {
+        if (h.editor === aid) {
+          editLog.push({
+            entity_id: e.id,
+            entity_name: e.name,
+            date: h.date || '',
+            summary: h.summary || '',
+          });
+        }
+      }
+    }
+    editLog.sort((x, y) => String(y.date).localeCompare(String(x.date)));
 
     const addendaLog = [];
     for (const e of entities) {
       for (const add of e.addenda) {
-        if (add.author === a.id) {
+        if (add.author === aid) {
           addendaLog.push({
             entity_id: e.id,
             entity_name: e.name,
@@ -542,7 +646,7 @@ function main() {
       }
     }
     addendaLog.sort((x, y) => String(y.date).localeCompare(String(x.date)));
-    return { ...a, authored, addenda_log: addendaLog };
+    return { ...a, authored, contributed, edit_log: editLog, addenda_log: addendaLog };
   });
 
   // 9. Write src/generated/db.json
@@ -563,13 +667,18 @@ function main() {
   // 10. Write public/entities.json and public/api/wiki/<id>.json
   const publicEntities = entities.map((e) => ({
     id: e.id,
+    code: e.code || null,
     url: `${absoluteBase}/wiki/${e.id}`,
     api_url: `${absoluteBase}/api/wiki/${e.id}.json`,
     name: e.name,
     aliases: e.aliases,
+    deprecated_aliases: e.deprecated_aliases,
     type: e.type || null,
+    canon_level: e.canon_level,
     status: e.status || null,
+    activity_status: e.activity_status || null,
     has_article: e.has_article,
+    body_kind: e.body_kind,
     categories: e.categories,
     region: e.region || null,
     era: e.era || null,
@@ -578,21 +687,30 @@ function main() {
     population: e.population ?? null,
     area_km2: e.area_km2 ?? null,
     density_per_km2: e.density_per_km2,
+    extra_infobox: e.extra_infobox || null,
     parent_id: e.parent_id || null,
     sub_articles: e.sub_articles,
     backlinks: e.backlinks,
     primary_author: e.primary_author || null,
+    contributors: e.contributors,
+    edit_history: e.edit_history,
     reviewed_by: e.reviewed_by || null,
     reviewed_at: e.reviewed_at || null,
     layers: {
       human_body: {
         canonical: true,
+        body_kind: e.body_kind,
         license: siteConfig.contentLicenseName,
         content_md: e.body_md,
       },
       addenda: {
         canonical: true,
         entries: e.addenda,
+      },
+      non_canon_notes: {
+        canonical: false,
+        deprecated_notes: e.deprecated_notes,
+        ideas: e.ideas,
       },
       ai_summary: {
         canonical: false,
@@ -601,6 +719,7 @@ function main() {
         content_md: e.ai_summary_md,
       },
     },
+    provenance: e.provenance || null,
     import_meta: e.import_meta || null,
   }));
 
@@ -610,7 +729,6 @@ function main() {
     'utf-8'
   );
 
-  // Clean old per-entity JSON files before writing
   for (const oldFile of fs.readdirSync(API_WIKI_DIR)) {
     if (oldFile.endsWith('.json')) fs.unlinkSync(path.join(API_WIKI_DIR, oldFile));
   }
@@ -622,7 +740,7 @@ function main() {
     );
   }
 
-  // 11. Write public/category-report.md (auto-generated membership report)
+  // 11. Write public/category-report.md
   const reportLines = [
     '---',
     'role: generated_category_report',
@@ -644,7 +762,7 @@ function main() {
     }
     reportLines.push(`${pad}- **${cat.name}** [\`${cat.id}\`]${mainTag} — ${cat.entities.length}件`);
     for (const ent of cat.entities) {
-      const state = ent.has_article ? '記事' : 'DBのみ';
+      const state = ent.body_kind === 'article' ? 'Wiki記事' : ent.body_kind === 'factsheet' ? '整理シート' : 'DBのみ';
       reportLines.push(`${pad}  - ${ent.name} (\`${ent.id}\`, ${state})`);
     }
     const nextVisited = new Set(visited);
@@ -664,13 +782,15 @@ function main() {
   }
   fs.writeFileSync(path.join(PUBLIC_DIR, 'category-report.md'), reportLines.join('\n') + '\n', 'utf-8');
 
-  // 12. Write public/llms.txt (full absolute URLs)
+  // 12. Write public/llms.txt (prioritizing completed Wiki articles first)
+  const completedArticles = entities.filter((e) => e.body_kind === 'article');
+  const dbSheetsAndRecords = entities.filter((e) => e.body_kind !== 'article');
+
   const llmsLines = [
     `# ${siteConfig.siteName}`,
     '',
     `> ${siteConfig.siteSubtitle}`,
-    '> 本サイトは共同創作データベース（未記事化レコード含む）およびWiki記事を公開しています。',
-    '> layers.human_body と layers.addenda が人間の正本であり、layers.ai_summary は機械生成の案内補助（非正本）です。',
+    '> 優先参照順位: ①完成品Wiki記事（没案・未確定メモを分離済み） ＞ ②データベース整理シート・未記事化レコード ＞ ③非正本（AI要約・未確定アイディア・旧設定）。',
     `> コンテンツライセンス: ${siteConfig.contentLicenseName} (${siteConfig.contentLicenseUrl})`,
     '',
     '## 機械可読データ・探索導線',
@@ -679,13 +799,21 @@ function main() {
     `- DB探索ビュー: ${absoluteBase}/db/`,
     `- カテゴリ一覧: ${absoluteBase}/categories/`,
     '',
-    '## 登録エンティティ一覧',
+    '## 完成品Wiki記事（優先参照）',
   ];
-  for (const e of entities) {
-    const state = e.has_article ? '記事化済み' : 'DB登録のみ';
+  for (const e of completedArticles) {
+    const codeTag = e.code ? `[${e.code}] ` : '';
     const parentNote = e.parent_id ? ` / 親記事: ${e.parent_id}` : '';
     llmsLines.push(
-      `- [${e.name}](${absoluteBase}/wiki/${e.id}) ([JSON](${absoluteBase}/api/wiki/${e.id}.json)) [${state} / ${e.status || '未設定'}${parentNote}]`
+      `- ${codeTag}[${e.name}](${absoluteBase}/wiki/${e.id}) ([JSON](${absoluteBase}/api/wiki/${e.id}.json)) [${e.status || e.canon_level}${parentNote}]`
+    );
+  }
+  llmsLines.push('', '## データベース層（整理シート・未記事化レコード）');
+  for (const e of dbSheetsAndRecords) {
+    const codeTag = e.code ? `[${e.code}] ` : '';
+    const kindLabel = e.body_kind === 'factsheet' ? '整理シート' : 'DB登録のみ';
+    llmsLines.push(
+      `- ${codeTag}[${e.name}](${absoluteBase}/wiki/${e.id}) ([JSON](${absoluteBase}/api/wiki/${e.id}.json)) [${kindLabel} / ${e.status || e.canon_level}]`
     );
   }
   llmsLines.push('', '## カテゴリ一覧');

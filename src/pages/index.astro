@@ -4,8 +4,9 @@ import db from '../generated/db.json';
 import { siteConfig } from '../../site.config.mjs';
 
 const base = db.base_prefix || '';
-const articles = db.entities.filter((e) => e.has_article);
-const dbOnly = db.entities.filter((e) => !e.has_article);
+const completedArticles = db.entities.filter((e) => e.body_kind === 'article');
+const factsheets = db.entities.filter((e) => e.body_kind === 'factsheet');
+const dbOnly = db.entities.filter((e) => e.body_kind === 'none');
 ---
 <BaseLayout title="メインページ" activeTab="main">
   <h1>メインページ</h1>
@@ -14,10 +15,10 @@ const dbOnly = db.entities.filter((e) => !e.has_article);
   <div class="mp-banner">
     <p style="margin:0;">
       このサイトは、裏方の構造化データ（<code>data/</code>）から
-      <strong>Wiki記事ビュー</strong>・<strong>未記事化レコードを含むDB探索ビュー</strong>・<strong>AIエージェント向けデータ層（<code>llms.txt</code> / <code>entities.json</code>）</strong>を自動生成する共同創作基盤のMVPです。
+      <strong>①完成品Wiki記事（優先表示）</strong>・<strong>②データベース整理シート／未記事化レコード（DB探索ビュー）</strong>・<strong>③AIエージェント向けデータ層（<code>llms.txt</code> / <code>entities.json</code>）</strong>を自動生成する共同創作基盤です。
     </p>
     <p style="margin:0.45rem 0 0; font-size:0.86rem; color:var(--mw-muted);">
-      登録エンティティ: <strong>{db.entities.length}件</strong>（記事化済み {articles.length}件 / DB登録のみ {dbOnly.length}件）
+      登録エンティティ: <strong>{db.entities.length}件</strong>（Wiki記事 {completedArticles.length}件 / DB整理シート {factsheets.length}件 / DB登録のみ {dbOnly.length}件）
       ｜ カテゴリ: <strong>{db.categories.length}件</strong>
       ｜ 未作成語: <strong>{db.stubs.length}件</strong>
       ｜ 執筆者: <strong>{db.authors.length}名</strong>
@@ -26,13 +27,13 @@ const dbOnly = db.entities.filter((e) => !e.has_article);
 
   <div class="mp-grid">
     <section class="mp-box">
-      <div class="mp-box-header">記事化済みページ（Wiki記事）</div>
+      <div class="mp-box-header">完成品Wiki記事（優先表示・正本）</div>
       <div class="mp-box-body">
         <ul>
-          {articles.map((e) => (
+          {completedArticles.map((e) => (
             <li>
               <a class="wiki-link" href={`${base}/wiki/${e.id}`}>{e.name}</a>
-              <span style="color:var(--mw-muted); font-size:0.85em;">（{e.status || '状態未設定'}）</span>
+              <span style="color:var(--mw-muted); font-size:0.85em;">（{e.status || e.canon_level}）</span>
             </li>
           ))}
         </ul>
@@ -40,19 +41,34 @@ const dbOnly = db.entities.filter((e) => !e.has_article);
     </section>
 
     <section class="mp-box">
-      <div class="mp-box-header">DB登録のみ（未記事化レコード）</div>
+      <div class="mp-box-header">データベース層（整理シート・未記事化レコード）</div>
       <div class="mp-box-body">
-        {dbOnly.length > 0 ? (
-          <ul>
-            {dbOnly.map((e) => (
-              <li>
-                <a class="wiki-link db-only-link" href={`${base}/wiki/${e.id}`}>{e.name}</a>
-                <span style="color:var(--mw-muted); font-size:0.85em;">（{e.region || '地域未設定'} / {e.status || '検討中'}）</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p style="color:var(--mw-muted);">現在、未記事化レコードはありません。</p>
+        {factsheets.length > 0 && (
+          <>
+            <div style="font-size:0.84rem; font-weight:700; color:var(--mw-muted); margin-bottom:0.25rem;">DB整理シート（ファクトシート）</div>
+            <ul>
+              {factsheets.map((e) => (
+                <li>
+                  {e.code && <code style="margin-right:0.25rem;">[{e.code}]</code>}
+                  <a class="wiki-link" href={`${base}/wiki/${e.id}`}>{e.name}</a>
+                  <span style="color:var(--mw-muted); font-size:0.85em;">（{e.region || '—'}）</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {dbOnly.length > 0 && (
+          <>
+            <div style="font-size:0.84rem; font-weight:700; color:var(--mw-muted); margin-bottom:0.25rem;">DB登録のみ（未記事化）</div>
+            <ul>
+              {dbOnly.map((e) => (
+                <li>
+                  <a class="wiki-link db-only-link" href={`${base}/wiki/${e.id}`}>{e.name}</a>
+                  <span style="color:var(--mw-muted); font-size:0.85em;">（{e.region || '—'} / {e.status || '検討中'}）</span>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
         <p style="margin-top:0.75rem;">
           <a href={`${base}/db/`}>→ DB探索ビューで全件を検索・絞り込みする</a>

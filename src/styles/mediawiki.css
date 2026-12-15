@@ -418,6 +418,51 @@ table.wikitable td {
   color: var(--mw-muted);
 }
 
+/* Footnotes & review tags (MediaWiki style) */
+sup.fn-ref {
+  font-size: 0.75em;
+  line-height: 0;
+  margin-left: 1px;
+}
+
+sup.needs-review {
+  font-size: 0.75em;
+  line-height: 0;
+  color: #8a5200;
+  margin-left: 2px;
+  cursor: help;
+}
+
+.mw-footnotes {
+  font-size: 0.84rem;
+  color: var(--mw-muted);
+}
+
+.mw-footnotes ol {
+  padding-left: 1.5rem;
+  column-width: 28rem;
+  column-gap: 2rem;
+}
+
+.mw-footnotes li {
+  margin-bottom: 0.25rem;
+  break-inside: avoid;
+}
+
+.mw-db-drawer {
+  margin-top: 0.85rem;
+  border: 1px solid var(--mw-border-light);
+  background: var(--mw-bg-subtle);
+  padding: 0.5rem 0.8rem;
+  font-size: 0.88rem;
+}
+
+.mw-db-drawer summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--mw-ink);
+}
+
 /* Controls for /db/ */
 .db-controls {
   display: flex;

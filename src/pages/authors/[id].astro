@@ -25,12 +25,43 @@ const base = db.base_prefix || '';
           <a class={item.has_article ? 'wiki-link' : 'wiki-link db-only-link'} href={`${base}/wiki/${item.id}`}>
             {item.name}
           </a>
-          <span style="color:var(--mw-muted);">（{item.has_article ? '記事化済み' : 'DB登録のみ'}）</span>
+          <span style="color:var(--mw-muted);">
+            （{item.body_kind === 'article' ? 'Wiki記事' : item.body_kind === 'factsheet' ? 'DB整理シート' : 'DB登録のみ'}）
+          </span>
         </li>
       ))}
     </ul>
   ) : (
     <p style="color:var(--mw-muted);">主担当エンティティはまだありません。</p>
+  )}
+
+  {author.contributed?.length > 0 && (
+    <section>
+      <h2>共同編集・整理関与</h2>
+      <ul>
+        {author.contributed.map((item) => (
+          <li>
+            <a class={item.has_article ? 'wiki-link' : 'wiki-link db-only-link'} href={`${base}/wiki/${item.id}`}>
+              {item.name}
+            </a>
+            <span style="color:var(--mw-muted);">（{item.role}）</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )}
+
+  {author.edit_log?.length > 0 && (
+    <section>
+      <h2>ページ編集履歴</h2>
+      <ul>
+        {author.edit_log.map((log) => (
+          <li>
+            <strong>{log.date}</strong> — <a class="wiki-link" href={`${base}/wiki/${log.entity_id}`}>{log.entity_name}</a>: {log.summary}
+          </li>
+        ))}
+      </ul>
+    </section>
   )}
 
   <h2>追加情報・設定提案の履歴</h2>

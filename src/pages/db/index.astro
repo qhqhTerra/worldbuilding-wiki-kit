@@ -8,14 +8,15 @@ const types = [...new Set(db.entities.map((e) => e.type).filter(Boolean))];
 ---
 <BaseLayout title="DB探索ビュー" activeTab="db">
   <h1>DB探索ビュー</h1>
-  <p class="mw-site-sub">未記事化（<code>meta.yaml</code> のみ）の項目も含めた全エンティティ一覧</p>
+  <p class="mw-site-sub">Wiki記事（完成品）・DB整理シート・未記事化レコードを含む全エンティティ一覧</p>
 
   <div class="db-controls">
-    <input id="q" type="search" placeholder="名称・別名・首都・追記メモで検索..." style="min-width:240px;" />
+    <input id="q" type="search" placeholder="名称・別名・旧称・番号・首都・追記で検索..." style="min-width:260px;" />
     <select id="filter-state">
-      <option value="">記事状態：すべて</option>
-      <option value="article">記事化済みのみ</option>
-      <option value="db">DB登録のみ（未記事化）</option>
+      <option value="">層・状態：すべて</option>
+      <option value="article">Wiki記事（完成品）のみ</option>
+      <option value="factsheet">DB整理シート</option>
+      <option value="none">DB登録のみ（未記事化）</option>
     </select>
     <select id="filter-type">
       <option value="">種別：すべて</option>
@@ -26,39 +27,55 @@ const types = [...new Set(db.entities.map((e) => e.type).filter(Boolean))];
       {regions.map((r) => <option value={r}>{r}</option>)}
     </select>
     <select id="sort-by">
+      <option value="state">並べ替え：完成品Wiki記事優先</option>
       <option value="name">並べ替え：名称順</option>
       <option value="population_desc">並べ替え：人口の多い順</option>
-      <option value="state">並べ替え：記事化済み優先</option>
     </select>
   </div>
 
   <table class="wikitable">
     <thead>
       <tr>
+        <th>番号</th>
         <th>名称</th>
         <th>種別</th>
-        <th>状態</th>
+        <th>層・状態</th>
         <th>地域 / 時代</th>
         <th>政体 / 首都</th>
-        <th style="text-align:right;">人口</th>
-        <th>正史区分</th>
+        <th>正史区分 / 稼働</th>
       </tr>
     </thead>
     <tbody id="db-rows">
       {db.entities.map((e) => {
         const memoText = (e.addenda || []).map((a) => a.text || '').join(' ');
-        const searchIndex = [e.name, ...(e.aliases || []), e.region || '', e.capital || '', e.government || '', memoText]
+        const searchIndex = [
+          e.code || '',
+          e.name,
+          ...(e.aliases || []),
+          ...(e.deprecated_aliases || []),
+          e.region || '',
+          e.capital || '',
+          e.government || '',
+          memoText,
+        ]
           .join(' ')
           .toLowerCase();
+        const kindLabel =
+          e.body_kind === 'article'
+            ? 'Wiki記事'
+            : e.body_kind === 'factsheet'
+              ? 'DB整理シート'
+              : 'DB登録のみ';
         return (
           <tr
             data-search={searchIndex}
-            data-state={e.has_article ? 'article' : 'db'}
+            data-state={e.body_kind}
             data-type={e.type || ''}
             data-region={e.region || ''}
             data-name={e.name}
             data-pop={e.population ?? -1}
           >
+            <td><code>{e.code || '—'}</code></td>
             <td>
               <a class={e.has_article ? 'wiki-link' : 'wiki-link db-only-link'} href={`${base}/wiki/${e.id}`}>
                 <strong>{e.name}</strong>
@@ -68,11 +85,13 @@ const types = [...new Set(db.entities.map((e) => e.type).filter(Boolean))];
               )}
             </td>
             <td><code>{e.type || '—'}</code></td>
-            <td>{e.has_article ? '記事化済み' : 'DB登録のみ'}</td>
+            <td>{kindLabel}</td>
             <td>{e.region || '—'} / {e.era || '—'}</td>
             <td>{e.government || '—'} / {e.capital || '—'}</td>
-            <td style="text-align:right;">{typeof e.population === 'number' ? e.population.toLocaleString('ja-JP') : '—'}</td>
-            <td>{e.status || '—'}</td>
+            <td>
+              {e.status || e.canon_level}
+              {e.activity_status && <div style="font-size:0.78rem; color:var(--mw-muted);">稼働: {e.activity_status}</div>}
+            </td>
           </tr>
         );
       })}
@@ -87,6 +106,8 @@ const types = [...new Set(db.entities.map((e) => e.type).filter(Boolean))];
     const sb = document.getElementById('sort-by');
     const tbody = document.getElementById('db-rows');
 
+    const stateRank = { article: 0, factsheet: 1, none: 2 };
+
     function updateTable() {
       const kw = (q.value || '').trim().toLowerCase();
       const sVal = st.value;
@@ -99,9 +120,9 @@ const types = [...new Set(db.entities.map((e) => e.type).filter(Boolean))];
           return Number(b.dataset.pop) - Number(a.dataset.pop);
         }
         if (sb.value === 'state') {
-          if (a.dataset.state !== b.dataset.state) {
-            return a.dataset.state === 'article' ? -1 : 1;
-          }
+          const ra = stateRank[a.dataset.state] ?? 9;
+          const rb = stateRank[b.dataset.state] ?? 9;
+          if (ra !== rb) return ra - rb;
         }
         return (a.dataset.name || '').localeCompare(b.dataset.name || '', 'ja');
       });
@@ -121,5 +142,6 @@ const types = [...new Set(db.entities.map((e) => e.type).filter(Boolean))];
     tp.addEventListener('change', updateTable);
     rg.addEventListener('change', updateTable);
     sb.addEventListener('change', updateTable);
+    updateTable();
   </script>
 </BaseLayout>
