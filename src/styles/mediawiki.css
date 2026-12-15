@@ -42,6 +42,29 @@ a.wiki-link {
   color: var(--mw-link);
 }
 
+a.interwiki-link {
+  color: #3366bb;
+}
+
+a.interwiki-link::after {
+  content: " ↗";
+  font-size: 0.78em;
+  color: var(--mw-muted);
+}
+
+.mw-quoted-snapshot {
+  margin: 0.4rem 0 0;
+  padding: 0.55rem 0.7rem;
+  background: #ffffff;
+  border: 1px solid var(--mw-border-light);
+  white-space: pre-wrap;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.78rem;
+  color: var(--mw-ink);
+  max-height: 260px;
+  overflow: auto;
+}
+
 a.db-only-link {
   color: var(--mw-link-db);
   border-bottom: 1px dashed var(--mw-link-db);

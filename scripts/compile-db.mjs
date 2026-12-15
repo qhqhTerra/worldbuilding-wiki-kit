@@ -197,14 +197,42 @@ function parseCategoriesMarkdown(mdText, warnings) {
   return { categories: Array.from(nodes.values()), rootIds };
 }
 
+function resolveInterwikiUrl(prefix, rawPage, interwikiPrefixes, revId = null) {
+  const entry = interwikiPrefixes[prefix];
+  if (!entry || !entry.url) return null;
+  const normalized = rawPage.trim().replace(/ /g, '_');
+  const encoded = encodeURIComponent(normalized);
+  if (revId && entry.permalink_url) {
+    return entry.permalink_url.replace('$1', encoded).replace('$2', encodeURIComponent(String(revId)));
+  }
+  const baseUrl = entry.url.replace('$1', encoded);
+  if (revId) {
+    const sep = baseUrl.includes('?') ? '&' : '?';
+    return `${baseUrl}${sep}oldid=${encodeURIComponent(String(revId))}`;
+  }
+  return baseUrl;
+}
+
 /**
- * Resolve explicit [[Target]] or [[Target|Label]] wiki links before Markdown conversion
+ * Resolve explicit [[Target]], [[Target|Label]], and interwiki [[prefix:Page]] links
  */
-function resolveExplicitLinks(mdBody, selfId, lookupMap, basePrefix) {
+function resolveExplicitLinks(mdBody, selfId, lookupMap, interwikiPrefixes, basePrefix) {
   const explicitLinkedIds = new Set();
   const resolved = mdBody.replace(/\[\[([^\]|]+?)(?:\|([^\]]+?))?\]\]/g, (full, rawTarget, rawLabel) => {
     const targetKey = rawTarget.trim();
     const label = (rawLabel || targetKey).trim();
+
+    // Check interwiki syntax: [[prefix:PageName]]
+    const iwMatch = targetKey.match(/^([a-zA-Z0-9_-]+):(.+)$/);
+    if (iwMatch && interwikiPrefixes[iwMatch[1]]) {
+      const iwPrefix = iwMatch[1];
+      const iwPage = iwMatch[2].trim();
+      const iwUrl = resolveInterwikiUrl(iwPrefix, iwPage, interwikiPrefixes);
+      const iwLabel = rawLabel ? rawLabel.trim() : iwPage;
+      const iwName = interwikiPrefixes[iwPrefix].name || iwPrefix;
+      return `<a class="interwiki-link" href="${escapeHtml(iwUrl)}" title="${escapeHtml(iwName)}: ${escapeHtml(iwPage)}" rel="noopener noreferrer">${escapeHtml(iwLabel)}</a>`;
+    }
+
     const info = lookupMap.get(targetKey);
     if (!info) {
       return `<span class="stub-link" title="未登録のリンク先: ${escapeHtml(targetKey)}">${escapeHtml(label)}</span>`;
@@ -309,6 +337,13 @@ function main() {
   const authors = Array.isArray(authorsRaw.authors) ? authorsRaw.authors : [];
   const authorMap = new Map(authors.map((a) => [a.id, a]));
 
+  // 1b. Interwiki prefixes
+  const interwikiRaw = yaml.load(readTextIfExists(path.join(DATA_DIR, 'interwiki.yaml')) || '') || {};
+  const interwikiPrefixes =
+    interwikiRaw && typeof interwikiRaw.prefixes === 'object' && interwikiRaw.prefixes
+      ? interwikiRaw.prefixes
+      : {};
+
   // 2. Stubs
   const stubsRaw = yaml.load(readTextIfExists(path.join(DATA_DIR, 'stubs.yaml')) || '') || {};
   const stubs = (Array.isArray(stubsRaw.stubs) ? stubsRaw.stubs : []).map((s) => ({
@@ -370,7 +405,46 @@ function main() {
       }
 
       const contributors = Array.isArray(meta.contributors) ? meta.contributors : [];
-      const editHistory = Array.isArray(meta.edit_history) ? meta.edit_history : [];
+      const rawEditHistory = Array.isArray(meta.edit_history) ? meta.edit_history : [];
+      const editHistory = rawEditHistory.map((h) => {
+        const entry = { ...h };
+        if (entry.interwiki && entry.source_title && interwikiPrefixes[entry.interwiki]) {
+          if (!entry.source_wiki) entry.source_wiki = interwikiPrefixes[entry.interwiki].name || entry.interwiki;
+          if (!entry.source_url) {
+            entry.source_url = resolveInterwikiUrl(entry.interwiki, entry.source_title, interwikiPrefixes);
+          }
+          if (!entry.source_permalink && entry.source_revision_id) {
+            entry.source_permalink = resolveInterwikiUrl(
+              entry.interwiki,
+              entry.source_title,
+              interwikiPrefixes,
+              entry.source_revision_id
+            );
+          }
+        }
+        return entry;
+      });
+      // Backwards compatibility: if legacy import_meta exists without an import entry in edit_history, synthesize base entry
+      if (meta.import_meta && !editHistory.some((h) => h.kind === 'import')) {
+        const im = meta.import_meta;
+        editHistory.push({
+          date: im.retrieved_at || '',
+          editor: im.forked_by || '',
+          kind: 'import',
+          summary: im.modification_note || '外部Wikiからの引用・改変',
+          source_wiki: im.source_wiki || '',
+          source_url: im.source_url || '',
+          source_revision_id: im.source_revision_id || null,
+          source_revision_timestamp: im.source_revision_timestamp || null,
+          source_permalink: im.source_permalink || null,
+          source_license: im.source_license || im.license || 'CC BY-SA 4.0',
+          license: im.license || 'CC BY-SA 4.0',
+          license_url: im.license_url || siteConfig.contentLicenseUrl,
+          needs_license_review: Boolean(im.needs_license_review),
+          original_contributors: Array.isArray(im.original_contributors) ? im.original_contributors : [],
+          quoted_body: im.quoted_body || null,
+        });
+      }
       const deprecatedNotes = Array.isArray(meta.deprecated_notes) ? meta.deprecated_notes : [];
       const ideas = Array.isArray(meta.ideas) ? meta.ideas : [];
 
@@ -540,6 +614,7 @@ function main() {
         withReviewTags,
         e.id,
         explicitLookup,
+        interwikiPrefixes,
         basePrefix
       );
       const rawHtml = marked.parse(withExplicit);
@@ -654,6 +729,7 @@ function main() {
     base_prefix: basePrefix,
     site_origin: siteOrigin,
     absolute_base: absoluteBase,
+    interwiki_prefixes: interwikiPrefixes,
     entities,
     authors: authorProfiles,
     stubs,

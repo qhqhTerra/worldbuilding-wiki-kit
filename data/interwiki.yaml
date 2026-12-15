@@ -1,0 +1,33 @@
+# Interwiki prefix table ($1 is replaced with the URL-encoded page title)
+# Optional permalink_url uses $1 (encoded title) and $2 (revision id / oldid).
+# Note: Works out of the box for UTF-8 wikis (MediaWiki, Wikipedia, Miraheze, WikiOasis).
+# For legacy non-UTF-8 wikis (e.g., EUC-JP Seesaa Wiki), pass an already-encoded slug or use a direct URL.
+prefixes:
+  wp:
+    name: "Wikipedia (日本語)"
+    url: "https://ja.wikipedia.org/wiki/$1"
+    permalink_url: "https://ja.wikipedia.org/w/index.php?title=$1&oldid=$2"
+  enwp:
+    name: "Wikipedia (English)"
+    url: "https://en.wikipedia.org/wiki/$1"
+    permalink_url: "https://en.wikipedia.org/w/index.php?title=$1&oldid=$2"
+  subspace_mh:
+    name: "亜空世界Wiki (Miraheze)"
+    url: "https://subspaceworld.miraheze.org/wiki/$1"
+    permalink_url: "https://subspaceworld.miraheze.org/w/index.php?title=$1&oldid=$2"
+  subspace_wo:
+    name: "亜空世界Wiki (WikiOasis)"
+    url: "https://subspaceworld.wikioasis.org/wiki/$1"
+    permalink_url: "https://subspaceworld.wikioasis.org/w/index.php?title=$1&oldid=$2"
+  kanjou_mh:
+    name: "環状世界Wiki (Miraheze)"
+    url: "https://kanjou.miraheze.org/wiki/$1"
+    permalink_url: "https://kanjou.miraheze.org/w/index.php?title=$1&oldid=$2"
+  bubble_mh:
+    name: "気泡世界Wiki (Miraheze)"
+    url: "https://bubbleworld.miraheze.org/wiki/$1"
+    permalink_url: "https://bubbleworld.miraheze.org/w/index.php?title=$1&oldid=$2"
+  example_mw:
+    name: "サンプル旧Wiki (Miraheze)"
+    url: "https://example.miraheze.org/wiki/$1"
+    permalink_url: "https://example.miraheze.org/w/index.php?title=$1&oldid=$2"

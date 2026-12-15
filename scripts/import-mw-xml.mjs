@@ -3,13 +3,13 @@
  * Deterministic MediaWiki XML Importer (Node.js / zero LLM API calls)
  *
  * Extracts ONLY:
- * 1. Latest revision wikitext (discards full revision diffs)
- * 2. Contributor edit counts (with IP anonymization) & CC attribution metadata
- * 3. License alert flag (needs_license_review)
+ * 1. Latest revision wikitext + revision id (oldid) + revision timestamp (discards older revision diffs)
+ * 2. Contributor edit counts (with IP anonymization) & CC BY-SA 4.0 attribution metadata
+ * 3. Writes the CC citation entry + quoted_body snapshot at the bottom of meta.yaml's edit_history
  *
- * Important attribution guardrail:
- * - Never assigns --forked-by as primary_author; preserves original contributors in import_meta.
- * - Leaves Infobox decomposition & wikitext cleanup to human editors + guides/mediawiki_to_data.md.
+ * Guardrails:
+ * - Never assigns --forked-by as primary_author; preserves original contributors in edit_history[import].
+ * - Sets body_kind: factsheet until human/LLM cleanup completes via guides/mediawiki_to_data.md.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,6 +25,7 @@ function parseArgs(argv) {
     xmlPath: '',
     sourceWiki: '',
     baseUrl: '',
+    interwiki: '',
     sourceLicense: 'CC BY-SA 4.0',
     licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
     forkedBy: 'user_alpha',
@@ -35,6 +36,7 @@ function parseArgs(argv) {
     const a = argv[i];
     if (a === '--source-wiki') args.sourceWiki = argv[++i] || '';
     else if (a === '--base-url') args.baseUrl = argv[++i] || '';
+    else if (a === '--interwiki') args.interwiki = argv[++i] || '';
     else if (a === '--source-license') args.sourceLicense = argv[++i] || 'CC BY-SA 4.0';
     else if (a === '--license-url') args.licenseUrl = argv[++i] || args.licenseUrl;
     else if (a === '--forked-by') args.forkedBy = argv[++i] || 'user_alpha';
@@ -62,9 +64,9 @@ function extractTextValue(node) {
 
 function main() {
   const args = parseArgs(process.argv.slice(2));
-  if (!args.xmlPath || !args.sourceWiki || !args.baseUrl) {
+  if (!args.xmlPath || (!args.interwiki && (!args.sourceWiki || !args.baseUrl))) {
     console.error(
-      'Usage: node scripts/import-mw-xml.mjs <export.xml> --source-wiki "OldWiki" --base-url "https://example.org/wiki/" [--source-license "CC BY-SA 4.0"] [--forked-by user_alpha]'
+      'Usage: node scripts/import-mw-xml.mjs <export.xml> [--interwiki prefix | --source-wiki "OldWiki" --base-url "https://example.org/wiki/"] [--source-license "CC BY-SA 4.0"] [--forked-by user_alpha]'
     );
     process.exit(1);
   }
@@ -98,6 +100,8 @@ function main() {
     const contributors = new Map();
     let anonEdits = 0;
     let latestText = '';
+    let latestRevId = null;
+    let latestTimestamp = null;
 
     for (const rev of revisions) {
       const contrib = rev?.contributor;
@@ -111,7 +115,11 @@ function main() {
         }
       }
       const txt = extractTextValue(rev?.text);
-      if (txt) latestText = txt;
+      if (txt) {
+        latestText = txt;
+        latestRevId = rev?.id ? String(rev.id).trim() : latestRevId;
+        latestTimestamp = rev?.timestamp ? String(rev.timestamp).trim() : latestTimestamp;
+      }
     }
 
     if (!latestText.trim()) return;
@@ -138,39 +146,54 @@ function main() {
 
     const needsReview = LICENSE_ALERT_RE.test(latestText);
     const encodedTitle = encodeURIComponent(title.replace(/ /g, '_'));
+    const directUrl = args.baseUrl ? `${args.baseUrl.replace(/\/+$/, '')}/${encodedTitle}` : null;
+    const directPermalink =
+      directUrl && latestRevId ? `${directUrl}?oldid=${encodeURIComponent(latestRevId)}` : null;
+
+    const importHistoryEntry = {
+      date: today,
+      editor: args.forkedBy,
+      kind: 'import',
+      summary: '外部Wikiから CC BY-SA 4.0 条件に基づき初期引用（未整形・guides/mediawiki_to_data.md を参照）',
+      ...(args.interwiki ? { interwiki: args.interwiki } : {}),
+      ...(args.sourceWiki ? { source_wiki: args.sourceWiki } : {}),
+      source_title: title,
+      ...(directUrl ? { source_url: directUrl } : {}),
+      ...(latestRevId ? { source_revision_id: latestRevId } : {}),
+      ...(latestTimestamp ? { source_revision_timestamp: latestTimestamp } : {}),
+      ...(directPermalink ? { source_permalink: directPermalink } : {}),
+      source_license: args.sourceLicense,
+      license: 'CC BY-SA 4.0',
+      license_url: args.licenseUrl,
+      needs_license_review: needsReview,
+      original_contributors: contribList,
+      quoted_body: latestText.trim(),
+    };
 
     const meta = {
       id: entityId,
       type: 'uncategorized',
       name: title,
       aliases: [],
+      deprecated_aliases: [],
       link_mode: 'auto',
+      canon_level: 'provisional',
       status: '移行確認待ち',
       categories: [],
       region: '未分類',
       era: '未分類',
       primary_author: null,
+      contributors: [],
+      edit_history: [importHistoryEntry],
       reviewed_by: null,
       reviewed_at: null,
       addenda: [],
-      import_meta: {
-        source_wiki: args.sourceWiki,
-        source_url: `${args.baseUrl.replace(/\/+$/, '')}/${encodedTitle}`,
-        retrieved_at: today,
-        forked_by: args.forkedBy,
-        modified: true,
-        modification_note: 'MediaWiki XMLダンプから初期抽出（整形は guides/mediawiki_to_data.md を参照）',
-        source_license: args.sourceLicense,
-        license: 'CC BY-SA 4.0',
-        license_url: args.licenseUrl,
-        needs_license_review: needsReview,
-        original_contributors: contribList,
-      },
     };
 
     const bodyWithFrontmatter = [
       '---',
       'role: human_canonical_body',
+      'body_kind: factsheet',
       'canonical: true',
       'ai_direct_edit: forbidden',
       'import_status: raw_wikitext',

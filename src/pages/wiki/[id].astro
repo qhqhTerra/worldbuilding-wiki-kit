@@ -286,15 +286,54 @@ const bodyKindLabel =
     )}
 
     {entity.edit_history?.length > 0 && (
-      <details style="margin:0.35rem 0;">
-        <summary style="cursor:pointer;">編集履歴を表示（{entity.edit_history.length}件）</summary>
-        <ul style="margin:0.35rem 0 0; padding-left:1.25rem;">
+      <details style="margin:0.45rem 0;">
+        <summary style="cursor:pointer;">編集履歴・引用元を表示（{entity.edit_history.length}件）</summary>
+        <ul style="margin:0.4rem 0 0; padding-left:1.25rem;">
           {entity.edit_history.map((h) => {
             const ed = authorMap[h.editor];
             return (
-              <li>
-                <strong>{h.date}</strong> —{' '}
-                {ed ? <a href={`${base}/authors/${ed.id}`}>{ed.display_name}</a> : h.editor}: {h.summary}
+              <li style="margin-bottom:0.5rem;">
+                <div>
+                  <strong>{h.date}</strong>
+                  {h.kind === 'import' && <span style="margin-left:0.35rem; font-weight:700; color:var(--mw-ink);">[引用・履歴継承]</span>}
+                  {' '}— {ed ? <a href={`${base}/authors/${ed.id}`}>{ed.display_name}</a> : (h.editor || '—')}: {h.summary}
+                </div>
+                {h.kind === 'import' && (
+                  <div style="margin:0.25rem 0 0 0.5rem; padding-left:0.65rem; border-left:2px solid var(--mw-border-light);">
+                    <div>
+                      典拠: {h.source_url ? <a href={h.source_url} rel="noopener noreferrer">{h.source_wiki || h.source_url}</a> : (h.source_wiki || '—')}
+                      {h.source_title && <>（{h.source_title}）</>}
+                      {h.source_revision_id && (
+                        <>
+                          {' '}／ 版:{' '}
+                          {h.source_permalink ? (
+                            <a href={h.source_permalink} rel="noopener noreferrer">oldid={h.source_revision_id}</a>
+                          ) : (
+                            <code>oldid={h.source_revision_id}</code>
+                          )}
+                        </>
+                      )}
+                      {h.source_revision_timestamp && <>（{h.source_revision_timestamp}）</>}
+                    </div>
+                    {h.original_contributors?.length > 0 && (
+                      <div>
+                        元編集者: {h.original_contributors.map((c) => `${c.name}（${c.edits}回）`).join('、')}
+                      </div>
+                    )}
+                    <div>
+                      ライセンス: {h.source_license || h.license || 'CC BY-SA 4.0'}
+                      {h.license && h.source_license && h.source_license !== h.license && <> → {h.license}</>}
+                      {h.license_url && <>（<a href={h.license_url} rel="noopener noreferrer">条文</a>）</>}
+                      {h.needs_license_review && <strong style="color:var(--mw-link-red);"> [ライセンス要確認]</strong>}
+                    </div>
+                    {h.quoted_body && (
+                      <details style="margin-top:0.3rem;">
+                        <summary style="cursor:pointer;">引用時点の原文を表示</summary>
+                        <pre class="mw-quoted-snapshot">{h.quoted_body}</pre>
+                      </details>
+                    )}
+                  </div>
+                )}
               </li>
             );
           })}
@@ -306,19 +345,6 @@ const bodyKindLabel =
       <p style="margin:0.35rem 0;">
         データベース来歴: {entity.provenance.derived_from?.join(', ')}
         {entity.provenance.upstream_origin && <> ／ 上流原本: {entity.provenance.upstream_origin}</>}
-      </p>
-    )}
-
-    {entity.import_meta && (
-      <p style="margin:0.35rem 0;">
-        元データ: <a href={entity.import_meta.source_url}>{entity.import_meta.source_wiki}</a>
-        （{entity.import_meta.retrieved_at} 取得 ／ {entity.import_meta.forked_by} がフォーク・改変）<br />
-        元編集者: {(entity.import_meta.original_contributors || []).map((c) => `${c.name}（${c.edits}回）`).join('、') || '記録なし'}<br />
-        元ライセンス: {entity.import_meta.source_license || entity.import_meta.license}
-        {' '}→ 公開ライセンス: <a href={entity.import_meta.license_url}>{entity.import_meta.license}</a>
-        {entity.import_meta.needs_license_review && (
-          <strong style="color:var(--mw-link-red);"> [ライセンス要確認]</strong>
-        )}
       </p>
     )}
 
