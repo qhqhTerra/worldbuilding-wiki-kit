@@ -26,6 +26,7 @@ const statDefs = {
   db_only: { label: 'DB登録のみ', value: `${dbOnly.length}件` },
   categories: { label: config.labels.categoryNamespace, value: `${db.categories.length}件` },
   stubs: { label: stubNsLabel, value: `${db.stubs.length}件` },
+  media: { label: '画像・メディア', value: `${(db.media || []).length}件` },
   authors: { label: `${authorNsLabel}ページ`, value: `${profileAuthors.length}名` },
   open_issues: { label: '要検討事項', value: `${(db.open_issues || []).length}件` },
 };
@@ -149,6 +150,9 @@ const visibleStats = config.homepage.showStatistics
           <li><a href={`${base}/category-report.md`}>category-report.md（カテゴリ所属一覧）</a></li>
           {config.pages.stubs && (
             <li><a href={`${base}/stubs/`}>{stubNsLabel}（赤リンク）と言及元一覧</a></li>
+          )}
+          {config.pages.media && (
+            <li><a href={`${base}/media/`}>画像・メディア一覧</a></li>
           )}
           {config.pages.recent && (
             <li><a href={`${base}/recent/`}>最近の更新</a></li>

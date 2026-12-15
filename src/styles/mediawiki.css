@@ -270,6 +270,102 @@ tr.stub-row:target td {
   padding-left: 1.5rem;
 }
 
+.mw-content img {
+  max-width: 100%;
+  height: auto;
+}
+
+/* MediaWiki-style image thumbnail frames (fixed allowlisted classes) */
+figure.mw-thumb {
+  display: table;
+  max-width: 100%;
+  margin: 0.75rem 0 1rem;
+  padding: 0.35rem;
+  border: 1px solid var(--mw-border-light);
+  background: var(--mw-bg-subtle);
+}
+
+figure.mw-thumb img {
+  display: block;
+  margin: 0 auto;
+  border: 1px solid var(--mw-border-soft);
+}
+
+figure.mw-thumb figcaption {
+  display: table-caption;
+  caption-side: bottom;
+  padding: 0.35rem 0.25rem 0.1rem;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--mw-muted);
+  background: var(--mw-bg-subtle);
+  border: 1px solid var(--mw-border-light);
+  border-top: none;
+}
+
+figure.mw-thumb-right {
+  float: right;
+  clear: right;
+  max-width: 320px;
+  margin: 0.25rem 0 1rem 1.4rem;
+}
+
+figure.mw-thumb-left {
+  float: left;
+  clear: left;
+  max-width: 320px;
+  margin: 0.25rem 1.4rem 1rem 0;
+}
+
+figure.mw-thumb-center {
+  margin-left: auto;
+  margin-right: auto;
+}
+
+figure.mw-thumb-wide {
+  display: block;
+  width: 100%;
+}
+
+.mw-commons-note {
+  font-size: 0.92em;
+  color: var(--mw-muted);
+}
+
+.mw-infobox-media {
+  text-align: center !important;
+  background: #ffffff;
+  padding: 0.45rem !important;
+}
+
+.mw-infobox-media img {
+  display: block;
+  margin: 0 auto;
+  max-width: 100%;
+  max-height: 220px;
+  height: auto;
+}
+
+.mw-infobox-media-caption {
+  font-size: 0.8rem;
+  color: var(--mw-ink);
+  margin-top: 0.3rem;
+}
+
+.mw-infobox-media-credit {
+  font-size: 0.74rem;
+  color: var(--mw-muted);
+  margin-top: 0.15rem;
+}
+
+.mw-media-list-thumb {
+  max-width: 96px;
+  max-height: 72px;
+  height: auto;
+  border: 1px solid var(--mw-border-soft);
+  background: #ffffff;
+}
+
 /* Infobox */
 .infobox {
   float: right;
@@ -641,5 +737,12 @@ sup.needs-review {
     float: none;
     width: 100%;
     margin: 0.75rem 0 1rem;
+  }
+  figure.mw-thumb-right,
+  figure.mw-thumb-left {
+    float: none;
+    clear: both;
+    max-width: 100%;
+    margin: 0.75rem auto 1rem;
   }
 }

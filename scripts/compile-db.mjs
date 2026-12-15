@@ -23,6 +23,7 @@ import {
   validateSiteConfig,
 } from './site-paths.mjs';
 import { sanitizeHref, sanitizeHtmlContent } from './html-sanitizer.mjs';
+import { collectAndCopyMedia, parseCommonsSpec } from './media-helper.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -382,6 +383,96 @@ function restorePlaceholders(htmlStr, placeholders) {
       return placeholders[idx] !== undefined ? placeholders[idx] : full;
     });
   }
+  // Unwrap standalone <figure> wrapped in <p> by Markdown parser
+  out = out.replace(/<p>\s*(<figure\b[\s\S]*?<\/figure>)\s*<\/p>/gi, '$1');
+  return out;
+}
+
+/**
+ * Expand Wikimedia Commons Markdown image shorthand:
+ *   ![alt](commons:Example.jpg "Optional caption")
+ *   ![alt](commons:Example.jpg?width=800 "Optional caption")
+ * When allowWikimediaCommons is false, degrades gracefully into a text link to the Commons file page.
+ */
+function resolveCommonsImagesInMarkdown(mdBody, allowWikimediaCommons, placeholders) {
+  return mdBody.replace(
+    /!\[([^\]]*)\]\(\s*(commons:[^)\s]+)(?:\s+(?:"([^"]*)"|'([^']*)'))?\s*\)/gi,
+    (full, rawAlt, rawSrc, dqTitle, sqTitle) => {
+      const spec = parseCommonsSpec(rawSrc);
+      if (!spec) return full;
+      const alt = (rawAlt || '').trim();
+      const caption = (dqTitle ?? sqTitle ?? '').trim();
+      const token = `@@WBKTOKEN${placeholders.length}@@`;
+
+      if (!allowWikimediaCommons) {
+        const label = caption || alt || spec.fileName;
+        placeholders.push(
+          `<a class="interwiki-link" href="${escapeHtml(spec.filePageUrl)}" rel="noopener noreferrer">${escapeHtml(label)}（Wikimedia Commons）</a>`
+        );
+        return token;
+      }
+
+      const imgTag = `<img src="${escapeHtml(spec.imageUrl)}" alt="${escapeHtml(alt)}" referrerpolicy="no-referrer" loading="lazy">`;
+      const linkedImg = `<a class="mw-image-link" href="${escapeHtml(spec.filePageUrl)}" rel="noopener noreferrer">${imgTag}</a>`;
+
+      if (caption) {
+        placeholders.push(
+          `<figure class="mw-thumb">${linkedImg}<figcaption>${escapeHtml(caption)} <span class="mw-commons-note">（<a href="${escapeHtml(spec.filePageUrl)}" rel="noopener noreferrer">Wikimedia Commons ↗</a>）</span></figcaption></figure>`
+        );
+      } else {
+        placeholders.push(linkedImg);
+      }
+      return token;
+    }
+  );
+}
+
+/**
+ * Rewrite local <img src="..."> attributes to basePrefix-aware public/media/ URLs,
+ * record usage backlinks on media records, and upgrade standalone titled image paragraphs
+ * (<p><img ... title="..."></p>) to <figure class="mw-thumb">...<figcaption>...</figcaption></figure>.
+ * Note: alt is NEVER duplicated into a visible caption when title is absent.
+ */
+function resolveLocalImagesAndFigures(htmlStr, entity, mediaRegistry, contextLabel) {
+  if (!htmlStr) return '';
+
+  // 1. Rewrite local <img src="..."> to resolved public/media/ URLs and track usage
+  let out = htmlStr.replace(/<img\b([^>]*)>/gi, (full, rawAttrs) => {
+    const srcMatch = rawAttrs.match(/\bsrc=(?:"([^"]*)"|'([^']*)')/i);
+    if (!srcMatch) return full;
+    const rawSrc = decodeBasicEntities(srcMatch[1] ?? srcMatch[2] ?? '').trim();
+    if (!rawSrc || /^https?:\/\//i.test(rawSrc)) return full;
+
+    const rec = mediaRegistry.resolveLocalMedia(rawSrc, entity ? entity.folder_name : null, contextLabel);
+    if (!rec) return full;
+
+    if (entity) {
+      if (!rec.used_in.some((u) => u.id === entity.id)) {
+        rec.used_in.push({ id: entity.id, name: entity.name });
+      }
+      if (!entity.used_media_ids.includes(rec.id)) {
+        entity.used_media_ids.push(rec.id);
+      }
+    }
+
+    let updatedAttrs = rawAttrs
+      .replace(/\s*\/\s*$/, '')
+      .replace(/\bsrc=(?:"[^"]*"|'[^']*')/i, `src="${escapeHtml(rec.public_url)}"`);
+    if (!/\bloading=/i.test(updatedAttrs)) {
+      updatedAttrs += ' loading="lazy"';
+    }
+    return `<img${updatedAttrs}>`;
+  });
+
+  // 2. Promote standalone titled image paragraph (<p><img ... title="..."></p>) to <figure>/<figcaption>
+  out = out.replace(/<p>\s*(<img\b[^>]*>)\s*<\/p>/gi, (full, imgTag) => {
+    const titleMatch = imgTag.match(/\btitle=(?:"([^"]*)"|'([^']*)')/i);
+    const caption = titleMatch ? decodeBasicEntities(titleMatch[1] ?? titleMatch[2] ?? '').trim() : '';
+    if (!caption) return full;
+    const cleanImg = imgTag.replace(/\s*\btitle=(?:"[^"]*"|'[^']*')/i, '');
+    return `<figure class="mw-thumb">${cleanImg}<figcaption>${escapeHtml(caption)}</figcaption></figure>`;
+  });
+
   return out;
 }
 
@@ -511,6 +602,9 @@ function buildDefaultNavigation(config, basePrefix) {
   if (config.pages.stubs) {
     navItems.push({ label: `${config.labels.stubNamespace}（赤リンク）`, href: `${basePrefix}/stubs/`, external: false });
   }
+  if (config.pages.media) {
+    navItems.push({ label: '画像・メディア一覧', href: `${basePrefix}/media/`, external: false });
+  }
   if (config.pages.recent) {
     navItems.push({ label: '最近の更新', href: `${basePrefix}/recent/`, external: false });
   }
@@ -522,6 +616,7 @@ function buildDefaultNavigation(config, basePrefix) {
     { label: 'llms.txt（全体索引）', href: `${basePrefix}/llms.txt`, external: false },
     { label: 'entities.json', href: `${basePrefix}/entities.json`, external: false },
     { label: 'カテゴリ所属レポート', href: `${basePrefix}/category-report.md`, external: false },
+    { label: 'メディア一覧レポート', href: `${basePrefix}/media-report.md`, external: false },
   ];
   if (config.pages.rss) {
     machineItems.push({ label: 'RSS フィード', href: `${basePrefix}/rss.xml`, external: false });
@@ -598,6 +693,12 @@ function resolveNavigation({ config, basePrefix, entityMap, categoryMap, authorP
       }
       return;
     }
+    if (normalized === '/media') {
+      if (!config.pages.media) {
+        warnings.push(`[WARN] data/navigation.yaml item "${label}" links to "${clean}", but pages.media is false.`);
+      }
+      return;
+    }
     if (normalized === '/open-issues') {
       if (!config.pages.openIssues) {
         warnings.push(`[WARN] data/navigation.yaml item "${label}" links to "${clean}", but pages.openIssues is false.`);
@@ -634,6 +735,7 @@ function resolveNavigation({ config, basePrefix, entityMap, categoryMap, authorP
       normalized === '/llms.txt' ||
       normalized === '/entities.json' ||
       normalized === '/category-report.md' ||
+      normalized === '/media-report.md' ||
       normalized === '/robots.txt'
     ) {
       return;
@@ -738,6 +840,34 @@ function main() {
   const config = getNormalizedSiteConfig(rawSiteConfig);
   const { siteOrigin, basePrefix, absoluteBase } = resolveSitePaths(config);
   const stubsPageEnabled = Boolean(config.pages.stubs);
+  const allowWikimediaCommons = Boolean(config.media.allowWikimediaCommons);
+
+  // 0. Discover, inspect (including SVG safety), and copy local images (data/ -> public/media/)
+  const mediaRegistry = collectAndCopyMedia({
+    dataDir: DATA_DIR,
+    entitiesDir: ENTITIES_DIR,
+    publicDir: PUBLIC_DIR,
+    basePrefix,
+    warnings,
+  });
+
+  // Load optional shared media credits: data/media.yaml
+  const sharedMediaMetaRaw = loadYamlSafe(readTextIfExists(path.join(DATA_DIR, 'media.yaml')), 'data/media.yaml');
+  const sharedMediaMetaList = Array.isArray(sharedMediaMetaRaw.media) ? sharedMediaMetaRaw.media : [];
+  for (const m of sharedMediaMetaList) {
+    if (!m || !m.file) continue;
+    const rec = mediaRegistry.resolveLocalMedia(`/media/${String(m.file).replace(/^\/?(?:media\/)?/, '')}`, null, 'data/media.yaml');
+    if (!rec) continue;
+    if (m.title) rec.title = String(m.title);
+    if (m.author) rec.author = String(m.author);
+    if (m.license) rec.license = String(m.license);
+    if (m.description) rec.description = String(m.description);
+    if (m.source) {
+      const safeSrc = sanitizeHref(m.source);
+      if (safeSrc) rec.source = safeSrc;
+      else warnings.push(`[WARN] data/media.yaml entry "${m.file}" has rejected unsafe source URL "${m.source}".`);
+    }
+  }
 
   // 1. Authors registry + optional self-submitted profiles
   const authorsRaw = loadYamlSafe(readTextIfExists(path.join(DATA_DIR, 'authors.yaml')), 'data/authors.yaml');
@@ -752,7 +882,14 @@ function main() {
       const raw = readTextIfExists(path.join(PROFILES_DIR, fname));
       const { meta, body } = parseFrontmatter(raw, relLabel);
       const pid = meta.id || idFromName;
-      const html = body ? renderMarkdownSanitized(body, relLabel, warnings) : '';
+      let html = '';
+      if (body) {
+        const pPlaceholders = [];
+        const withCommons = resolveCommonsImagesInMarkdown(body, allowWikimediaCommons, pPlaceholders);
+        const sanitized = renderMarkdownSanitized(withCommons, relLabel, warnings);
+        const withLocal = resolveLocalImagesAndFigures(sanitized, null, mediaRegistry, relLabel);
+        html = restorePlaceholders(withLocal, pPlaceholders);
+      }
       profileDocs.set(pid, { meta, body, html });
     }
   }
@@ -974,6 +1111,10 @@ function main() {
         last_major_edit: lastMajorEdit,
         deprecated_notes: deprecatedNotes,
         ideas,
+        media: Array.isArray(meta.media) ? meta.media : [],
+        infobox_images: Array.isArray(meta.infobox_images) ? meta.infobox_images : [],
+        infobox_images_resolved: [],
+        used_media_ids: [],
         folder_name: folderName,
         has_article: Boolean(bodyMd),
         is_completed_article: Boolean(bodyMd) && bodyKind === 'article',
@@ -1163,13 +1304,12 @@ function main() {
         warnings,
         placeholders
       );
+      const withCommons = resolveCommonsImagesInMarkdown(withExplicit, allowWikimediaCommons, placeholders);
 
-      const sanitizedHtml = renderMarkdownSanitized(
-        withExplicit,
-        `data/entities/${e.folder_name}/body.md`,
-        warnings
-      );
-      const restoredHtml = restorePlaceholders(sanitizedHtml, placeholders);
+      const bodyCtx = `data/entities/${e.folder_name}/body.md`;
+      const sanitizedHtml = renderMarkdownSanitized(withCommons, bodyCtx, warnings);
+      const withLocalMedia = resolveLocalImagesAndFigures(sanitizedHtml, e, mediaRegistry, bodyCtx);
+      const restoredHtml = restorePlaceholders(withLocalMedia, placeholders);
       const { html: withIds, toc } = addHeadingIdsAndExtractToc(restoredHtml);
       const { html: linkedHtml, referencedIds } = applyAutoLinks(
         withIds,
@@ -1373,6 +1513,90 @@ function main() {
     .slice(0, config.recentChanges.maxItems)
     .map(({ _seq, ...rest }) => rest);
 
+  // 8b2. Merge entity-level optional media metadata, resolve author links, and resolve infobox_images
+  for (const e of entities) {
+    const metaCtx = `data/entities/${e.folder_name}/meta.yaml`;
+    for (const m of e.media || []) {
+      if (!m || !m.file) continue;
+      const rec = mediaRegistry.resolveLocalMedia(m.file, e.folder_name, `${metaCtx} (media)`);
+      if (!rec) continue;
+      if (m.title && !rec.title) rec.title = String(m.title);
+      if (m.author && !rec.author) rec.author = String(m.author);
+      if (m.license && !rec.license) rec.license = String(m.license);
+      if (m.description && !rec.description) rec.description = String(m.description);
+      if (m.source && !rec.source) {
+        const safeSrc = sanitizeHref(m.source);
+        if (safeSrc) rec.source = safeSrc;
+        else warnings.push(`[WARN] ${metaCtx}: media "${m.file}" has rejected unsafe source URL "${m.source}".`);
+      }
+      if (!rec.used_in.some((u) => u.id === e.id)) {
+        rec.used_in.push({ id: e.id, name: e.name });
+      }
+      if (!e.used_media_ids.includes(rec.id)) {
+        e.used_media_ids.push(rec.id);
+      }
+    }
+  }
+
+  for (const rec of mediaRegistry.allRecords) {
+    const actor = resolveActorInfo(rec.author);
+    rec.author_label = actor.label;
+    rec.author_id = actor.id;
+    rec.author_has_profile = actor.has_profile;
+  }
+
+  for (const e of entities) {
+    const metaCtx = `data/entities/${e.folder_name}/meta.yaml`;
+    const resolvedInfoboxImages = [];
+    for (const img of e.infobox_images || []) {
+      if (!img || !img.file) continue;
+      const rawFile = String(img.file).trim();
+      const alt = String(img.alt || '').trim();
+      const caption = String(img.caption || '').trim();
+
+      const commonsSpec = parseCommonsSpec(rawFile);
+      if (commonsSpec) {
+        if (allowWikimediaCommons) {
+          resolvedInfoboxImages.push({
+            kind: 'commons',
+            url: commonsSpec.imageUrl,
+            link_url: commonsSpec.filePageUrl,
+            alt,
+            caption,
+            author_label: '',
+            license: '',
+          });
+        } else {
+          resolvedInfoboxImages.push({
+            kind: 'commons_link',
+            link_url: commonsSpec.filePageUrl,
+            label: caption || alt || commonsSpec.fileName,
+          });
+        }
+        continue;
+      }
+
+      const rec = mediaRegistry.resolveLocalMedia(rawFile, e.folder_name, `${metaCtx} (infobox_images)`);
+      if (!rec) continue;
+      if (!rec.used_in.some((u) => u.id === e.id)) {
+        rec.used_in.push({ id: e.id, name: e.name });
+      }
+      if (!e.used_media_ids.includes(rec.id)) {
+        e.used_media_ids.push(rec.id);
+      }
+      resolvedInfoboxImages.push({
+        kind: 'local',
+        url: rec.public_url,
+        media_id: rec.id,
+        alt,
+        caption,
+        author_label: rec.author_label || '',
+        license: rec.license || '',
+      });
+    }
+    e.infobox_images_resolved = resolvedInfoboxImages;
+  }
+
   // 8c. Sidebar navigation (data/navigation.yaml or default fallback)
   const navigation = resolveNavigation({
     config,
@@ -1396,6 +1620,7 @@ function main() {
     categories,
     category_root_ids: categoryRootIds,
     uncategorized_entities: uncategorizedEntities,
+    media: mediaRegistry.allRecords,
     open_issues: openIssues,
     recent_changes: recentChanges,
     recent_changes_total: recentChangesTotal,
@@ -1526,9 +1751,35 @@ function main() {
   }
   fs.writeFileSync(path.join(PUBLIC_DIR, 'category-report.md'), reportLines.join('\n') + '\n', 'utf-8');
 
-  // 12. Write public/robots.txt (synced with noindexTestMode)
+  // 11b. Write public/media-report.md
+  const mediaReportLines = [
+    '---',
+    'role: generated_media_report',
+    'canonical: false',
+    '---',
+    '',
+    '# Media Inventory Report (Auto-Generated)',
+    '',
+  ];
+  if (mediaRegistry.allRecords.length === 0) {
+    mediaReportLines.push('登録されている画像ファイルはありません。');
+  } else {
+    mediaReportLines.push('| ファイル | タイトル・説明 | 作者 | ライセンス | 使用ページ |', '| :--- | :--- | :--- | :--- | :--- |');
+    for (const m of mediaRegistry.allRecords) {
+      const desc = [m.title, m.description].filter(Boolean).join(' — ') || '—';
+      const used = m.used_in.length > 0 ? m.used_in.map((u) => `${u.name} (\`${u.id}\`)`).join(', ') : '—';
+      mediaReportLines.push(
+        `| \`${m.repo_rel}\` | ${desc.replace(/\|/g, '\\|')} | ${m.author_label || '—'} | ${m.license || '—'} | ${used} |`
+      );
+    }
+  }
+  fs.writeFileSync(path.join(PUBLIC_DIR, 'media-report.md'), mediaReportLines.join('\n') + '\n', 'utf-8');
+
+  // 12. Write public/robots.txt
+  // Always keep Allow: / so crawlers can fetch pages and read <meta name="robots" content="noindex, nofollow">
+  // during noindexTestMode; emit Sitemap only in production mode.
   const robotsLines = config.noindexTestMode
-    ? ['User-agent: *', 'Disallow: /']
+    ? ['User-agent: *', 'Allow: /']
     : ['User-agent: *', 'Allow: /', '', `Sitemap: ${absoluteBase}/sitemap-index.xml`];
   fs.writeFileSync(path.join(PUBLIC_DIR, 'robots.txt'), robotsLines.join('\n') + '\n', 'utf-8');
 
@@ -1550,6 +1801,7 @@ function main() {
   ];
   if (config.pages.database) llmsLines.push(`- DB探索ビュー: ${absoluteBase}/db/`);
   if (config.pages.categories) llmsLines.push(`- カテゴリ一覧: ${absoluteBase}/categories/`);
+  if (config.pages.media) llmsLines.push(`- 画像・メディア一覧: ${absoluteBase}/media/`);
   if (config.pages.recent) llmsLines.push(`- 最近の更新: ${absoluteBase}/recent/`);
   if (config.pages.rss) llmsLines.push(`- RSS フィード: ${absoluteBase}/rss.xml`);
   llmsLines.push('', '## 完成品Wiki記事（優先参照）');
@@ -1587,7 +1839,7 @@ function main() {
 
   const activeProfileCount = authorProfiles.filter((a) => a.has_profile_page).length;
   console.log(
-    `Compiled ${entities.length} entities, ${authors.length} author-registry entries (${activeProfileCount} profile pages), ${categories.length} categories, ${stubs.length} stubs, ${openIssues.length} open-issues, ${recentChangesTotal} recent-changes. Warnings: ${warnings.length}`
+    `Compiled ${entities.length} entities, ${authors.length} author-registry entries (${activeProfileCount} profile pages), ${categories.length} categories, ${stubs.length} stubs, ${mediaRegistry.allRecords.length} media, ${openIssues.length} open-issues, ${recentChangesTotal} recent-changes. Warnings: ${warnings.length}`
   );
   for (const w of warnings) console.warn(w);
 

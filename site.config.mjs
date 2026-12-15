@@ -11,7 +11,8 @@ export const siteConfig = {
   logoMark: 'W',
   logoAlt: 'Worldbuilding Wiki Kit Logo',
 
-  // テスト公開中は true（noindex, nofollow および robots.txt Disallow: / を出力し、サイトマップは生成しません）。
+  // テスト公開中は true（<meta name="robots" content="noindex, nofollow"> を出力し、サイトマップは生成しません）。
+  // ※ robots.txt はクローラーに noindex を読ませるため Allow: / のままにします。
   // 本番公開時に false へ変更してください。
   noindexTestMode: true,
 
@@ -47,6 +48,7 @@ export const siteConfig = {
     database: true,
     categories: true,
     stubs: true,
+    media: true,       // 画像・メディア一覧（/media/）
     openIssues: false, // [要検討]・[未判定] 一覧ページ（既定オフ。ビルドログ・Actions Step Summary には常時出力）
     recent: true,      // 最近の更新（/recent/）
     rss: true,         // 更新フィード（/rss.xml）
@@ -82,6 +84,13 @@ export const siteConfig = {
   recentChanges: {
     defaultLimit: 20,
     maxItems: 500,
+  },
+
+  // 画像・外部メディア設定
+  media: {
+    // Wikimedia Commons 簡易記法（![alt](commons:Example.jpg "キャプション")）による直リンク表示を許可するか。
+    // 既定は false（安全側：無効時は Commons のファイル説明ページへの通常テキストリンクを表示します）。
+    allowWikimediaCommons: false,
   },
 
   // 参加者向けの一次生ログ照合案内（不要なら空文字 ''）

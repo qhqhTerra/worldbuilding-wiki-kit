@@ -32,7 +32,9 @@ canonical_html_policy: scripts/html-sanitizer.mjs
 | `section_slot` | — | string | 親記事内の担当領域ラベル（例：`geography`, `history`） |
 | `region` / `era` | — | string | 地域・時代（`/db/` のフィルタ・Infobox に使用） |
 | `government` / `capital` / `population` / `area_km2` | — | string / number | 国家向けの標準Infobox項目（任意。人口と面積が数値なら人口密度を自動算出） |
-| `extra_infobox` | — | map | 国家以外の種別や独自パラメータ用の任意キー・値マップ（例：`種別: 山脈`, `所属: アルファニア共和国`） |
+| `extra_infobox` | — | map | 国家以外の種別や独自パラメータ用の任意キー・値マップ（例：`種別: 山脈`, `所属: アルファニア共和国`）。国家用でも歴史用でもない自由な「空き地記事」（例：大作地図や国旗の個別解説ページ等）を作る場合も、`type` と `extra_infobox` を自由に記述してそのまま作成できます |
+| `infobox_images` | — | array | 任意：Infobox 上部へ縦並び表示する画像配列：`[{ file: "flag.png", alt: "視覚的説明", caption: "国旗" }]`（記事フォルダ相対・`/media/...`・`commons:...` 対応） |
+| `media` | — | array | 任意：記事フォルダ内画像のクレジット情報配列：`[{ file: "flag.png", title: "国旗", author: "hogehoge", license: "CC BY-SA 4.0", source: "https://...", description: "..." }]`（未記載でも画像表示可） |
 | `primary_author` | — | string \| null | 主担当・主執筆者のIDまたはクレジット文字列（未登録文字列も可） |
 | `contributors` | — | array | 関与者配列：`[{ author: "hogehoge", role: "執筆" }]` |
 | `edit_history` | — | array | 簡易編集履歴配列（新しい順推奨）。通常編集は `{ date, editor, summary }`。新規作成時は任意で `kind: "create"` を付けると `/recent/` 等に「新」マークを表示。外部Wiki引用起点は `kind: "import"` を底に置く（下記参照） |
@@ -101,15 +103,49 @@ license: CC-BY-SA-4.0
 | :--- | :--- | :--- |
 | **文章・構造（Markdown 基本）** | `p`, `br`, `hr`, `blockquote`, `ul`, `ol`（`start`）, `li`, `dl`, `dt`, `dd`, `pre`, `code`（`class="language-*"` のみ） | **見出しは Markdown の `##` / `###` のみ使用**。生 HTML の `<h1>`〜`<h6>` は目次生成・除外節判定と衝突するため除去・警告されます |
 | **文字装飾・ルビ** | `strong`, `b`, `em`, `i`, `del`, `s`, `u`, `sup`, `sub`, `ruby`, `rt`, `rp`, `abbr`（`title`）, `cite`, `kbd`, `small`, `mark` | ルビは `<ruby>漢字<rt>かんじ</rt></ruby>` のように標準 HTML で記述可 |
-| **折りたたみ** | `details`（`open`）, `summary` | ブラウザ標準の折りたたみ表現 |
+| **折りたたみ・画像枠** | `details`（`open`）, `summary`, `figure`（`class="mw-thumb \| mw-thumb-right \| mw-thumb-left \| mw-thumb-center \| mw-thumb-wide"`）, `figcaption` | ブラウザ標準の折りたたみ表現、および MediaWiki 風サムネイル枠（任意クラスは不可） |
 | **複雑な表（セル結合等）** | `table`（`class="wikitable"` のみ）, `thead`, `tbody`, `tfoot`, `tr`, `th` / `td`（`colspan`, `rowspan`, `scope`, `align`）, `caption`, `colgroup` / `col`（`span`） | 通常の表は GFM Markdown 表を推奨。インライン `style` による色指定・装飾は除去されます |
-| **リンク・画像** | `a`（`href`, `title`, `rel`）, `img`（`src`, `alt`, `title`, `width`, `height`） | `a[href]` は `http:` / `https:` / サイト内 `/` / `#` / 相対パスのみ許可（`javascript:` 等は拒否）。**`img[src]` は既定でリポジトリ内相対パスのみ許可し、外部 URL 画像は拒否**します |
+| **リンク・画像** | `a`（`href`, `title`, `rel`）, `img`（`src`, `alt`, `title`, `width`, `height`, `loading`, `referrerpolicy`） | `a[href]` は `http:` / `https:` / サイト内 `/` / `#` / 相対パスのみ許可（`javascript:` 等は拒否）。**`img[src]` は既定でリポジトリ内相対パスのみ許可し、外部 URL 画像は拒否**します（Wikimedia Commons は下記 `commons:` 記法経由のみ設定で許可可） |
 | **禁止（全要素共通）** | 任意の `style`, 任意の `class`, 生の `id`, `on*` イベント属性, `script`, `iframe`, `object`, `embed`, `form`, `input`, `button`, `textarea`, `select` 等 | `id` は見出しアンカー・脚注 ID と衝突するため禁止です |
 | **HTML コメント** | `<!-- ... -->` | ソース上にメモとして書いて構いませんが、**公開 HTML からは警告なしで除去**されます。公開リポジトリのソースには残るため、人に見られて困る情報は書かないでください |
 
 ---
 
-## 4. その他のマスタファイルと表示設定
+## 4. 画像・メディアの扱い（公式創作画像 ＋ Wikimedia Commons 運用規範）
+
+### 4.1 公式の創作画像（リポジトリ内画像）
+
+- **配置場所（`data/` 集約で CC ライセンス境界を維持）**：
+  - 記事固有画像：`data/entities/<id>/` 以下（`maps/`・`portraits/` 等の任意サブフォルダ可）。本文からは `./flag.png` や `./maps/loc.png` で参照。
+  - サイト共有画像：`data/media/` 以下。本文からは `/media/world_map.png` で参照。
+  - ビルド時に `public/media/` へ画像拡張子（`.png` / `.jpg` / `.jpeg` / `.webp` / `.gif` / `.avif` / `.svg`）のみ自動クリーンコピーされ、公開ベースパス（`basePrefix`）が自動付与されます。
+  - **`.svg` 安全検査**：`<script>`・`<foreignObject>`・`<iframe>`・`on*` イベント属性・外部/`javascript:` URL 参照等を含む危険な SVG はコピー拒否・ビルド警告されます。
+  - Windows と Linux（GitHub Pages）の大文字小文字差異（例：`Flag.png` vs `flag.png`）もビルド時に警告されます。
+- **`alt`・キャプション・クレジットの分離**：
+  - `![視覚的な代替テキスト](./flag.png)`：単純な画像として表示（`alt` は勝手に可視キャプションへ複製されません）。
+  - `![視覚的な代替テキスト](./flag.png "表示キャプション")`：独立した画像段落で Markdown の `title`（`"..."`）を付けた場合のみ、`<figure class="mw-thumb">`＋`<figcaption>` を自動生成します。
+  - MediaWiki 風の右寄せ・中央寄せ等を明示したい場合は、許可された固定クラス付き `<figure class="mw-thumb mw-thumb-right"><img src="./flag.png" alt="視覚説明"><figcaption>キャプション</figcaption></figure>` を使います。
+- **任意クレジットと一括一覧（`/media/`）**：
+  - 共有画像は `data/media.yaml`（`media: [{ file, title, author, license, source, description }]`）、記事固有画像は各 `meta.yaml` の `media:` 配列へ任意記載できます（未記載でも表示可）。
+  - 全画像は `/media/` 一覧ページ（`pages.media` で切替可）および `public/media-report.md` へ自動集計され、作者リンク・使用記事逆引き・GitHub ファイル履歴リンクが付与されます。
+  - ※ 個別に長文解説・カテゴリ・編集履歴を持たせたい大作地図や国旗などは、専用の `File:` 名前空間を作らず、通常のエンティティ（`data/entities/<id>/`）として自由に記事化してください。
+
+### 4.2 Wikimedia Commons の雰囲気画像（案A-2・運用規範）
+
+- `site.config.mjs` の `media.allowWikimediaCommons` は既定 **`false`**（安全側）です。
+- 書き方は標準 Markdown 画像構文の `commons:` スキームを使用します（任意の `?width=640` 指定可）：
+  ```markdown
+  ![雪を頂く山脈の遠景](commons:Example.jpg "北部山岳地帯のイメージ（作者: ○○ / CC BY-SA 4.0）")
+  ```
+- `allowWikimediaCommons: true` の場合：`Special:FilePath`（`referrerpolicy="no-referrer"`, `loading="lazy"`）で画像表示し、クリック先を Commons のファイル説明ページ（`https://commons.wikimedia.org/wiki/File:...`）へリンクします。
+- `allowWikimediaCommons: false` の場合：壊れた画像にせず、Commons のファイル説明ページへの通常のテキストリンクへフォールバックします。
+- **運用上の注意（非システム規範）**：
+  - Wikimedia Commons 公式案内（`Commons:Reusing_content_outside_Wikimedia`）では外部サイトからの直リンクは可能だが推奨されていません。雰囲気出し等の補助用途に留め、重要な公式創作物（地図・国旗等）はリポジトリ内画像として配置してください。
+  - 外部通信の発生、Commons 側でのファイル削除・改名によるリンク切れ、オフライン閲覧時の非表示を前提とし、使用する各ファイルの著作者名・CC ライセンス条件を必ず確認のうえキャプション等へ帰属を明記してください。
+
+---
+
+## 5. その他のマスタファイルと表示設定
 
 - **`data/categories.md`**: 2スペースインデント箇条書きで階層定義。`- 表示名 [id: cat_id]`、代表記事付きは `[id: cat_id, main: entity_id]`、複数親DAG参照は `- @cat_id`。
 - **`data/stubs.yaml`**: `stubs: [{ id, name, aliases, note }]`。本文中の該当語が `/stubs/#<id>` への赤リンクになります（`pages.stubs: false` 時はリンクなしの赤字表示）。
@@ -131,9 +167,10 @@ license: CC-BY-SA-4.0
 - **`site.config.mjs`**:
   - `siteUrl` / `basePath`: 独自ドメイン・サブパス公開時の明示上書き（未指定時は自動算出）
   - `repositoryBranch`: GitHub 変更履歴リンクの対象ブランチ（既定 `'main'`）
-  - `pages`: `{ database, categories, stubs, openIssues, recent, rss }` の生成オン／オフ切替（`openIssues` は既定 `false`）
+  - `pages`: `{ database, categories, stubs, media, openIssues, recent, rss }` の生成オン／オフ切替（`openIssues` は既定 `false`）
   - `homepage`: `{ showStatistics, statistics }`（トップページの統計表示）
   - `database`: `{ defaultSort, filters }`（`/db/` の初期ソート・フィルタ構成）
   - `article`: `{ backlinkMode, showEmptyFields }`（逆リンク表示方式・Infobox 空欄表示）
   - `recentChanges`: `{ defaultLimit, maxItems }`（`/recent/` の初期表示件数・最大収録件数）
+  - `media`: `{ allowWikimediaCommons }`（Wikimedia Commons `commons:` 展開の許可・既定 `false`）
 - **`data/entities/<id>/ai_summary.md`（任意・通常不要）**: 長大な完成品記事で案内要約を添えたい場合のみ配置（`canonical: false`）。

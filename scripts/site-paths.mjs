@@ -7,9 +7,14 @@ export const DEFAULT_PAGES = {
   database: true,
   categories: true,
   stubs: true,
+  media: true,
   openIssues: false,
   recent: true,
   rss: true,
+};
+
+export const DEFAULT_MEDIA = {
+  allowWikimediaCommons: false,
 };
 
 export const DEFAULT_HOMEPAGE = {
@@ -39,6 +44,7 @@ export const ALLOWED_STATISTICS = new Set([
   'db_only',
   'categories',
   'stubs',
+  'media',
   'authors',
   'open_issues',
 ]);
@@ -121,6 +127,9 @@ export function getNormalizedSiteConfig(rawConfig = {}) {
     defaultLimit: Number.isFinite(rawDefaultLimit) && rawDefaultLimit > 0 ? Math.floor(rawDefaultLimit) : DEFAULT_RECENT_CHANGES.defaultLimit,
     maxItems: Number.isFinite(rawMaxItems) && rawMaxItems > 0 ? Math.floor(rawMaxItems) : DEFAULT_RECENT_CHANGES.maxItems,
   };
+  const media = {
+    allowWikimediaCommons: rawConfig.media?.allowWikimediaCommons ?? DEFAULT_MEDIA.allowWikimediaCommons,
+  };
 
   return {
     ...rawConfig,
@@ -147,6 +156,7 @@ export function getNormalizedSiteConfig(rawConfig = {}) {
     database,
     article,
     recentChanges,
+    media,
     rawLogGuideText: rawConfig.rawLogGuideText || '',
     rawLogGuideUrl: rawConfig.rawLogGuideUrl || null,
   };

@@ -1,0 +1,104 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import db from '../../generated/db.json';
+import { siteConfig } from '../../../site.config.mjs';
+import { getNormalizedSiteConfig } from '../../../scripts/site-paths.mjs';
+
+export function getStaticPaths() {
+  const config = getNormalizedSiteConfig(siteConfig);
+  if (!config.pages.media) return [];
+  return [{ params: { slug: undefined } }];
+}
+
+const config = getNormalizedSiteConfig(siteConfig);
+const base = db.base_prefix || '';
+const mediaList = Array.isArray(db.media) ? db.media : [];
+const repoUrl = config.repositoryUrl;
+const repoBranch = config.repositoryBranch || 'main';
+---
+<BaseLayout title="画像・メディア一覧" activeTab="media">
+  <h1>画像・メディア一覧</h1>
+  <p class="mw-site-sub">
+    リポジトリ内（<code>data/media/</code> および <code>data/entities/&lt;id&gt;/</code>）に配置された画像ファイルとクレジット・使用ページの一覧（全 {mediaList.length}件）
+  </p>
+
+  {mediaList.length > 0 ? (
+    <table class="wikitable">
+      <thead>
+        <tr>
+          <th style="width:110px;">プレビュー</th>
+          <th>ファイル / パス</th>
+          <th>タイトル・説明</th>
+          <th>作者・ライセンス・出典</th>
+          <th>使用しているページ</th>
+          <th>履歴</th>
+        </tr>
+      </thead>
+      <tbody>
+        {mediaList.map((m) => (
+          <tr id={m.id} class="stub-row">
+            <td style="text-align:center;">
+              <a href={m.public_url} rel="noopener noreferrer">
+                <img src={m.public_url} alt={m.title || m.file_rel} class="mw-media-list-thumb" loading="lazy" />
+              </a>
+            </td>
+            <td>
+              <div><strong>{m.file_rel}</strong></div>
+              <div style="font-size:0.76rem; color:var(--mw-muted);"><code>{m.repo_rel}</code></div>
+            </td>
+            <td>
+              {m.title && <div><strong>{m.title}</strong></div>}
+              {m.description && <div style="font-size:0.86rem;">{m.description}</div>}
+              {!m.title && !m.description && <span style="color:var(--mw-muted);">—</span>}
+            </td>
+            <td style="font-size:0.85rem;">
+              <div>
+                作者:{' '}
+                {m.author_label ? (
+                  m.author_has_profile && m.author_id ? (
+                    <a href={`${base}/authors/${m.author_id}`}>{m.author_label}</a>
+                  ) : (
+                    <span>{m.author_label}</span>
+                  )
+                ) : (
+                  <span style="color:var(--mw-muted);">未記載</span>
+                )}
+              </div>
+              <div>ライセンス: {m.license || config.contentLicenseName}</div>
+              {m.source && (
+                <div>
+                  出典: <a href={m.source} rel="noopener noreferrer">{m.source} ↗</a>
+                </div>
+              )}
+            </td>
+            <td>
+              {m.used_in?.length > 0 ? (
+                <ul style="margin:0; padding-left:1.1rem;">
+                  {m.used_in.map((u) => (
+                    <li><a class="wiki-link" href={`${base}/wiki/${u.id}`}>{u.name}</a></li>
+                  ))}
+                </ul>
+              ) : (
+                <span style="color:var(--mw-muted);">未使用</span>
+              )}
+            </td>
+            <td style="font-size:0.82rem; white-space:nowrap;">
+              {repoUrl ? (
+                <a href={`${repoUrl}/commits/${repoBranch}/${m.repo_rel}`} rel="noopener noreferrer">
+                  GitHub 履歴 ↗
+                </a>
+              ) : (
+                '—'
+              )}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  ) : (
+    <div class="ambox">
+      現在、<code>data/media/</code> や <code>data/entities/&lt;id&gt;/</code> に配置された画像ファイルはありません。
+      画像を配置してビルドすると、この一覧および <a href={`${base}/media-report.md`}>media-report.md</a> に自動反映されます。
+    </div>
+  )}
+</BaseLayout>

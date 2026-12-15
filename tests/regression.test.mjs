@@ -97,7 +97,9 @@ test('1. Baseline dummy world compiles with 0 warnings, string heading anchors, 
     assert.ok(alphania.body_html.includes(`id="${alphania.toc[0].id}"`));
 
     const robots = fs.readFileSync(path.join(dir, 'public/robots.txt'), 'utf-8');
-    assert.match(robots, /Disallow: \//);
+    assert.match(robots, /Allow: \//);
+    assert.ok(!robots.includes('Disallow: /'), 'noindexTestMode should keep Allow: / so crawlers can read meta noindex');
+    assert.ok(!robots.includes('Sitemap:'), 'noindexTestMode should not emit Sitemap in robots.txt');
 
     const llms = fs.readFileSync(path.join(dir, 'public/llms.txt'), 'utf-8');
     assert.match(llms, /管理上の正本性/);
@@ -345,7 +347,9 @@ test('4. HTML Sanitization: allows ruby/details/wikitable/local img, strips scri
   const dir = createIsolatedCopy();
   try {
     const entDir = path.join(dir, 'data/entities/sanitize_case');
-    fs.mkdirSync(entDir, { recursive: true });
+    fs.mkdirSync(path.join(entDir, 'images'), { recursive: true });
+    // Minimal 1x1 PNG header bytes for local image resolution verification
+    fs.writeFileSync(path.join(entDir, 'images/local-map.png'), Buffer.from('89504e470d0a1a0a', 'hex'));
     fs.writeFileSync(
       path.join(entDir, 'meta.yaml'),
       `id: sanitize_case\nname: サニタイズ検証\ncategories: [nations]\n`,
@@ -391,7 +395,7 @@ body_kind: article
     assert.ok(ent.body_html.includes('<details><summary>開閉枠</summary>'));
     assert.ok(ent.body_html.includes('<table class="wikitable">'));
     assert.ok(ent.body_html.includes('colspan="2"'));
-    assert.ok(ent.body_html.includes('src="./images/local-map.png"'));
+    assert.ok(ent.body_html.includes('src="/media/entities/sanitize_case/images/local-map.png"'));
 
     // Compiler HTML intact
     assert.ok(ent.body_html.includes('<h2 id="正常見出し">正常見出し</h2>'));
@@ -519,6 +523,150 @@ test('5. Custom navigation.yaml, siteUrl/basePath override, backlink separation,
     assert.ok(fs.existsSync(path.join(dir, 'dist/sitemap-index.xml')), '@astrojs/sitemap should generate sitemap-index.xml when noindexTestMode=false');
     assert.ok(!fs.existsSync(path.join(dir, 'dist/stubs/index.html')), 'stubs page must NOT be generated when pages.stubs=false');
     assert.ok(!fs.existsSync(path.join(dir, 'dist/rss.xml')), 'rss.xml must NOT be generated when pages.rss=false');
+  } finally {
+    cleanupDir(dir);
+  }
+});
+
+test('6. Media pipeline: local/shared copy, SVG safety guard, case mismatch warning, deletion cleanup, alt/caption separation, Commons toggle, infobox_images, and /media/ page', () => {
+  const dir = createIsolatedCopy();
+  try {
+    // 1. Create shared media with Japanese + space filename and data/media.yaml credit
+    const sharedDir = path.join(dir, 'data/media');
+    fs.mkdirSync(sharedDir, { recursive: true });
+    const dummyPng = Buffer.from('89504e470d0a1a0a', 'hex');
+    fs.writeFileSync(path.join(sharedDir, '世界 地図.png'), dummyPng);
+    fs.writeFileSync(
+      path.join(dir, 'data/media.yaml'),
+      `media:\n  - file: "世界 地図.png"\n    title: 世界全図\n    author: hogehoge\n    license: CC BY-SA 4.0\n    source: https://example.org/map\n    description: 共有テスト地図\n`,
+      'utf-8'
+    );
+
+    // 2. Create entity media: safe SVG, subfolder PNG, unsafe SVG (with <script>), and non-image secret.txt
+    const entDir = path.join(dir, 'data/entities/media_case');
+    fs.mkdirSync(path.join(entDir, 'maps'), { recursive: true });
+    fs.writeFileSync(
+      path.join(entDir, 'flag.svg'),
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#c00"/></svg>',
+      'utf-8'
+    );
+    fs.writeFileSync(path.join(entDir, 'maps/loc.png'), dummyPng);
+    fs.writeFileSync(
+      path.join(entDir, 'evil.svg'),
+      '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><rect width="10" height="10"/></svg>',
+      'utf-8'
+    );
+    fs.writeFileSync(path.join(entDir, 'secret.txt'), 'DO_NOT_COPY', 'utf-8');
+
+    fs.writeFileSync(
+      path.join(entDir, 'meta.yaml'),
+      `id: media_case
+name: 画像検証国
+categories: [nations]
+infobox_images:
+  - file: flag.svg
+    alt: 赤い単色旗
+    caption: 国旗
+  - file: commons:Example.jpg
+    alt: コモンズ風景
+    caption: 風景イメージ
+media:
+  - file: flag.svg
+    title: 画像検証国の国旗
+    author: hogehoge
+    license: CC0 1.0
+`,
+      'utf-8'
+    );
+
+    fs.writeFileSync(
+      path.join(entDir, 'body.md'),
+      `---
+body_kind: article
+---
+## 画像テスト
+
+![代替テキストのみの旗](./flag.svg)
+
+![キャプション付き旗](./flag.svg "正式な国旗")
+
+![大文字小文字不一致テスト](./maps/LOC.png)
+
+<figure class="mw-thumb mw-thumb-right"><img src="/media/世界 地図.png" alt="世界図"><figcaption>共有地図キャプション</figcaption></figure>
+
+![アルプス風山岳](commons:Sample_Mountain.jpg "北部山岳イメージ（CC BY-SA 4.0）")
+`,
+      'utf-8'
+    );
+
+    // Run with default allowWikimediaCommons: false
+    const res1 = runNode(dir, 'scripts/compile-db.mjs');
+    assert.equal(res1.status, 0, res1.stderr);
+
+    // Non-image & unsafe SVG must NOT be copied to public/media/
+    assert.ok(!fs.existsSync(path.join(dir, 'public/media/entities/media_case/secret.txt')));
+    assert.ok(!fs.existsSync(path.join(dir, 'public/media/entities/media_case/evil.svg')));
+    assert.ok(fs.existsSync(path.join(dir, 'public/media/entities/media_case/flag.svg')));
+    assert.ok(fs.existsSync(path.join(dir, 'public/media/entities/media_case/maps/loc.png')));
+    assert.ok(fs.existsSync(path.join(dir, 'public/media/世界 地図.png')));
+
+    const db1 = JSON.parse(fs.readFileSync(path.join(dir, 'src/generated/db.json'), 'utf-8'));
+    const warn1 = db1.warnings.join('\n');
+    assert.match(warn1, /Rejected unsafe SVG.*evil\.svg/);
+    assert.match(warn1, /case-mismatches actual file.*maps\/loc\.png/);
+
+    const ent1 = db1.entities.find((e) => e.id === 'media_case');
+    // alt-only image must NOT duplicate alt into figcaption
+    assert.ok(!ent1.body_html.includes('<figcaption>代替テキストのみの旗</figcaption>'));
+    // titled standalone image becomes figure/figcaption
+    assert.ok(ent1.body_html.includes('<figure class="mw-thumb"><img src="/media/entities/media_case/flag.svg" alt="キャプション付き旗" loading="lazy"><figcaption>正式な国旗</figcaption></figure>'));
+    // explicit figure class preserved and encoded shared URL resolved
+    assert.ok(ent1.body_html.includes('<figure class="mw-thumb mw-thumb-right">'));
+    assert.ok(ent1.body_html.includes('/media/%E4%B8%96%E7%95%8C%20%E5%9C%B0%E5%9B%B3.png'));
+    // allowWikimediaCommons: false degrades Commons image into text link (no Special:FilePath img)
+    assert.ok(!ent1.body_html.includes('Special:FilePath'));
+    assert.ok(ent1.body_html.includes('https://commons.wikimedia.org/wiki/File:Sample_Mountain.jpg'));
+    assert.equal(ent1.infobox_images_resolved[0].kind, 'local');
+    assert.equal(ent1.infobox_images_resolved[1].kind, 'commons_link');
+
+    // Verify media-report.md & media registry backlinks
+    const mediaReport = fs.readFileSync(path.join(dir, 'public/media-report.md'), 'utf-8');
+    assert.match(mediaReport, /世界全図/);
+    assert.match(mediaReport, /画像検証国/);
+
+    // Now enable allowWikimediaCommons: true, delete maps/loc.png, and rebuild Astro
+    const cfgPath = path.join(dir, 'site.config.mjs');
+    fs.writeFileSync(
+      cfgPath,
+      fs.readFileSync(cfgPath, 'utf-8').replace('allowWikimediaCommons: false,', 'allowWikimediaCommons: true,'),
+      'utf-8'
+    );
+    fs.unlinkSync(path.join(entDir, 'maps/loc.png'));
+
+    const res2 = runNode(dir, 'scripts/compile-db.mjs');
+    assert.equal(res2.status, 0, res2.stderr);
+    // Deleted source image must be cleaned from public/media/
+    assert.ok(!fs.existsSync(path.join(dir, 'public/media/entities/media_case/maps/loc.png')));
+
+    const db2 = JSON.parse(fs.readFileSync(path.join(dir, 'src/generated/db.json'), 'utf-8'));
+    const ent2 = db2.entities.find((e) => e.id === 'media_case');
+    assert.ok(ent2.body_html.includes('https://commons.wikimedia.org/wiki/Special:FilePath/Sample_Mountain.jpg?width=640'));
+    assert.ok(ent2.body_html.includes('referrerpolicy="no-referrer"'));
+    assert.equal(ent2.infobox_images_resolved[1].kind, 'commons');
+
+    // Run Astro build to confirm /media/ and wiki page with Infobox images render cleanly
+    const astroBin = path.join(dir, 'node_modules/astro/astro.js');
+    execFileSync(process.execPath, [astroBin, 'build'], {
+      cwd: dir,
+      encoding: 'utf-8',
+      env: { ...process.env, ASTRO_TELEMETRY_DISABLED: '1' },
+    });
+    const mediaPage = fs.readFileSync(path.join(dir, 'dist/media/index.html'), 'utf-8');
+    assert.ok(mediaPage.includes('世界全図'));
+    assert.ok(mediaPage.includes('画像検証国の国旗'));
+    const wikiPage = fs.readFileSync(path.join(dir, 'dist/wiki/media_case/index.html'), 'utf-8');
+    assert.ok(wikiPage.includes('mw-infobox-media'));
+    assert.ok(wikiPage.includes('使用画像・メディア出典'));
   } finally {
     cleanupDir(dir);
   }

@@ -54,9 +54,11 @@ export const HTML_SANITIZE_POLICY = {
     'kbd',
     'small',
     'mark',
-    // Collapsible sections
+    // Collapsible sections & figure/figcaption
     'details',
     'summary',
+    'figure',
+    'figcaption',
     // Tables (including cell spanning)
     'table',
     'thead',
@@ -74,7 +76,8 @@ export const HTML_SANITIZE_POLICY = {
   ],
   allowedAttributes: {
     a: ['href', 'title', 'rel'],
-    img: ['src', 'alt', 'title', 'width', 'height'],
+    img: ['src', 'alt', 'title', 'width', 'height', 'loading', 'referrerpolicy'],
+    figure: ['class'],
     table: ['class'],
     th: ['colspan', 'rowspan', 'scope', 'align'],
     td: ['colspan', 'rowspan', 'scope', 'align'],
@@ -86,6 +89,7 @@ export const HTML_SANITIZE_POLICY = {
     abbr: ['title'],
   },
   allowedClasses: {
+    figure: ['mw-thumb', 'mw-thumb-right', 'mw-thumb-left', 'mw-thumb-center', 'mw-thumb-wide'],
     table: ['wikitable'],
     code: [/^language-[a-zA-Z0-9_-]+$/],
   },

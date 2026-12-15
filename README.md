@@ -28,6 +28,7 @@ Discord などを一次情報・議論の拠点としつつ、公開側を **Git
 | **DB探索ビュー（URLクエリ復元・種別/地域/時代/稼働状態/正史区分フィルタ）** | [`/db/`](https://qhqhterra.github.io/worldbuilding-wiki-kit/db/) / [`/db/?type=country`](https://qhqhterra.github.io/worldbuilding-wiki-kit/db/?type=country) |
 | **1ファイル中央管理カテゴリツリー（記事とカテゴリの分離・複数親DAG）** | [`/categories/`](https://qhqhterra.github.io/worldbuilding-wiki-kit/categories/) |
 | **未作成語（赤リンククリックで該当行へジャンプ＆強調）** | [`/stubs/`](https://qhqhterra.github.io/worldbuilding-wiki-kit/stubs/) |
+| **画像・メディア一括一覧（クレジット・使用記事逆引き・GitHub履歴）** | [`/media/`](https://qhqhterra.github.io/worldbuilding-wiki-kit/media/) |
 | **最近の更新（初期20件・件数/期間切替・RSSフィード）** | [`/recent/`](https://qhqhterra.github.io/worldbuilding-wiki-kit/recent/) / [`/rss.xml`](https://qhqhterra.github.io/worldbuilding-wiki-kit/rss.xml) |
 | **人物ページ（自己記事提出者のみ生成／未提出者はクレジット文字のみ）** | [`/authors/hogehoge/`](https://qhqhterra.github.io/worldbuilding-wiki-kit/authors/hogehoge/)（`執筆者:ほげほげ`） |
 | **AIエージェント・機械可読データ層** | [`/llms.txt`](https://qhqhterra.github.io/worldbuilding-wiki-kit/llms.txt) / [`/entities.json`](https://qhqhterra.github.io/worldbuilding-wiki-kit/entities.json) / [`/api/wiki/alphania.json`](https://qhqhterra.github.io/worldbuilding-wiki-kit/api/wiki/alphania.json) |
@@ -66,6 +67,7 @@ Discord などを一次情報・議論の拠点としつつ、公開側を **Git
 | `data/entities/<id>/` | 各エンティティ（`meta.yaml` ＋ 任意の `body.md` / `ai_summary.md`） | 編集者（`body.md` は人間正本） |
 | `data/categories.md` | カテゴリツリー定義（1ファイル中央管理・複数親DAG対応） | 運営・編集者（＋各自のLLM） |
 | `data/stubs.yaml` | 未作成の重要固有名詞台帳（赤リンク先：`/stubs/#<id>`） | 運営・編集者 |
+| `data/media/`・`data/media.yaml` | 任意：サイト共有画像および画像クレジット台帳（記事固有画像は `data/entities/<id>/` に配置） | 編集者（任意） |
 | `data/navigation.yaml` | 任意：サイドバーの項目・グループ・外部リンク定義（未配置時は標準フォールバック） | 管理者（任意） |
 | `data/authors.yaml` | 人物ID・呼称の対照表（未登録クレジット文字列でもビルド可） | 運営・編集者（任意） |
 | `data/profiles/<id>.md` | 自己紹介記事（配置した人のみ `/authors/<id>/` ページ生成） | 希望する参加者（任意） |
@@ -77,7 +79,7 @@ Discord などを一次情報・議論の拠点としつつ、公開側を **Git
 
 ---
 
-## ローカル動作確認（Node.js 22+ のみ）
+## ローカル動作確認（Node.js 22+・最新 22.x 推奨）
 
 ```bash
 npm install

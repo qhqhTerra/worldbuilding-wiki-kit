@@ -41,6 +41,10 @@ const extraInfobox = entity.extra_infobox && typeof entity.extra_infobox === 'ob
   ? Object.entries(entity.extra_infobox)
   : [];
 
+const mediaMap = new Map((db.media || []).map((m) => [m.id, m]));
+const usedMediaItems = (entity.used_media_ids || []).map((mid) => mediaMap.get(mid)).filter(Boolean);
+const infoboxImages = Array.isArray(entity.infobox_images_resolved) ? entity.infobox_images_resolved : [];
+
 const showEmptyFields = Boolean(config.article.showEmptyFields);
 const backlinkMode = config.article.backlinkMode || 'separate';
 const bodyBacklinks = Array.isArray(entity.body_backlinks) ? entity.body_backlinks : entity.backlinks || [];
@@ -126,6 +130,45 @@ const repoHistoryUrl = config.repositoryUrl
       </tr>
     </thead>
     <tbody>
+      {infoboxImages.map((img) => (
+        <tr>
+          <td colspan="2" class="mw-infobox-media">
+            {img.kind === 'commons_link' ? (
+              <div class="mw-infobox-media-caption">
+                <a class="interwiki-link" href={img.link_url} rel="noopener noreferrer">{img.label}（Wikimedia Commons）</a>
+              </div>
+            ) : img.kind === 'commons' ? (
+              <>
+                <a href={img.link_url} rel="noopener noreferrer">
+                  <img src={img.url} alt={img.alt || ''} referrerpolicy="no-referrer" loading="lazy" />
+                </a>
+                {img.caption && (
+                  <div class="mw-infobox-media-caption">
+                    {img.caption}{' '}
+                    <span class="mw-commons-note">（<a href={img.link_url} rel="noopener noreferrer">Wikimedia Commons ↗</a>）</span>
+                  </div>
+                )}
+              </>
+            ) : (
+              <>
+                {config.pages.media && img.media_id ? (
+                  <a href={`${base}/media/#${img.media_id}`}>
+                    <img src={img.url} alt={img.alt || ''} loading="lazy" />
+                  </a>
+                ) : (
+                  <img src={img.url} alt={img.alt || ''} loading="lazy" />
+                )}
+                {img.caption && <div class="mw-infobox-media-caption">{img.caption}</div>}
+                {(img.author_label || img.license) && (
+                  <div class="mw-infobox-media-credit">
+                    {[img.author_label && `作者: ${img.author_label}`, img.license].filter(Boolean).join(' / ')}
+                  </div>
+                )}
+              </>
+            )}
+          </td>
+        </tr>
+      ))}
       <tr>
         <th>ID / 種別</th>
         <td>
@@ -519,6 +562,28 @@ const repoHistoryUrl = config.repositoryUrl
         {entity.provenance.derived_from?.length > 0 && <> ／ 由来DB: {entity.provenance.derived_from.join(', ')}</>}
         {entity.provenance.upstream_origin && <> ／ 上流原本: {entity.provenance.upstream_origin}</>}
       </p>
+    )}
+
+    {usedMediaItems.length > 0 && (
+      <div style="margin:0.35rem 0;">
+        使用画像・メディア出典:
+        <ul style="margin:0.2rem 0 0; padding-left:1.25rem;">
+          {usedMediaItems.map((m) => (
+            <li>
+              {config.pages.media ? (
+                <a href={`${base}/media/#${m.id}`}>{m.title || m.file_rel}</a>
+              ) : (
+                <span>{m.title || m.file_rel}</span>
+              )}
+              {m.author_label && <>（作者: {m.author_label}）</>}
+              {m.license && <> [{m.license}]</>}
+              {m.source && (
+                <> — <a href={m.source} rel="noopener noreferrer">出典 ↗</a></>
+              )}
+            </li>
+          ))}
+        </ul>
+      </div>
     )}
 
     {repoHistoryUrl && (
