@@ -102,7 +102,7 @@ const bodyKindLabel =
   {/* Notice for DB-only or factsheet stage */}
   {entity.body_kind === 'factsheet' && (
     <div class="ambox">
-      このページは<strong>データベース整理シート</strong>（一次ログから抽出した現行設定の要約）です。まだ百科事典形式のWiki記事へ書き起こされていません。未確定メモや旧設定は下部の折りたたみ枠に分離しています。
+      このページは<strong>データベース整理シート</strong>（一次ログから蒸留された現行DBの原文そのまま）です。まだ人間が百科事典形式のWiki記事へ書き起こしていません。「旧設定」「未確定メモ」節は正史ではなく、自動リンク対象からも除外されています。
     </div>
   )}
 
@@ -159,6 +159,21 @@ const bodyKindLabel =
   {entity.footnotes?.length > 0 && (
     <section class="mw-clearfix mw-footnotes" id="references">
       <h2>出典・脚注</h2>
+      {entity.provenance?.source_platform && (
+        <p style="margin:0.25rem 0 0.6rem; font-size:0.84rem;">
+          ※ 以下の出典スタンプ（<code>YY/MM/DD 発言者ID</code>）は、特記なき限り{' '}
+          <strong>
+            {entity.provenance.source_platform}
+            {entity.provenance.source_channel && ` ${entity.provenance.source_channel}`}
+          </strong>
+          {entity.provenance.source_channel_url && (
+            <>
+              {' '}（<a href={entity.provenance.source_channel_url} rel="noopener noreferrer">元チャンネル ↗</a>）
+            </>
+          )}
+          {' '}における発言記録です。
+        </p>
+      )}
       <ol>
         {entity.footnotes.map((fn) => (
           <li id={`fn-${fn.num}`}>
@@ -343,10 +358,26 @@ const bodyKindLabel =
 
     {entity.provenance && (
       <p style="margin:0.35rem 0;">
-        データベース来歴: {entity.provenance.derived_from?.join(', ')}
+        データベース典拠:
+        {entity.provenance.source_platform && <> {entity.provenance.source_platform}</>}
+        {entity.provenance.source_channel && <> <code>{entity.provenance.source_channel}</code></>}
+        {entity.provenance.source_channel_url && (
+          <> (<a href={entity.provenance.source_channel_url} rel="noopener noreferrer">元チャンネル ↗</a>)</>
+        )}
+        {entity.provenance.derived_from?.length > 0 && <> ／ 由来DB: {entity.provenance.derived_from.join(', ')}</>}
         {entity.provenance.upstream_origin && <> ／ 上流原本: {entity.provenance.upstream_origin}</>}
       </p>
     )}
+
+    <p style="margin:0.35rem 0 0;">
+      GitHub上の全変更履歴（差分）:{' '}
+      <a
+        href={`${siteConfig.repositoryUrl}/commits/main/data/entities/${entity.folder_name}/${entity.has_article ? 'body.md' : 'meta.yaml'}`}
+        rel="noopener noreferrer"
+      >
+        commits/main/data/entities/{entity.folder_name}/{entity.has_article ? 'body.md' : 'meta.yaml'} ↗
+      </a>
+    </p>
 
     <p style="margin:0.35rem 0 0;">
       このページの構造化JSON: <a href={`${base}/api/wiki/${entity.id}.json`}>{base}/api/wiki/{entity.id}.json</a>

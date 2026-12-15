@@ -16,7 +16,8 @@ output: [meta.yaml, body.md]
 ## 1. 絶対禁止事項（CC帰属・引用版保護）
 
 - **引用時点の履歴起点（`edit_history` の底にある `kind: import` エントリ）を改ざん・削除しない**。
-  - 特に `interwiki` / `source_wiki` / `source_title` / `source_url` / `source_revision_id` / `source_revision_timestamp` / `source_permalink` / `source_license` / `original_contributors` / `quoted_body`（引用時の原文）は、CC BY-SA 4.0 の引用・履歴継承の根拠となるため保持すること。
+  - 特に `interwiki` / `source_wiki` / `source_title` / `source_url` / `source_revision_id` / `source_revision_timestamp` / `source_permalink` / `source_license` / `original_contributors` / `quoted_body`（引用時の無改変Wikitext原文）は、CC BY-SA 4.0 の引用・履歴継承の根拠となるため保持すること。
+  - なお、引用時原文は `quoted_body` にそのまま保存され、以後の編集差分は GitHub のコミット履歴が自動記録するため、**未整形の「初期Markdown」を別途コミット・履歴管理する必要はない**。整形後の `body.md` をそのままコミットしてよい。
 - XMLを使わず手動で他Wikiから引用する場合も、同じ形式の `kind: import` エントリを `edit_history` の一番底に必ず作成すること（元ページURL・引用時の版IDまたは取得日時・元編集者・元ライセンス・引用時原文 `quoted_body`）。
 - 元記事に書かれていない設定・数値・歴史を**創作・推測で補完しない**。
 - `primary_author` に移行作業者やAIの名前を勝手に入れない（複数人編集記事なら `null` のままにし、帰属は `edit_history` 底の `original_contributors` に任せる）。

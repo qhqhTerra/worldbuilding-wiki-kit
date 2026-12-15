@@ -22,50 +22,27 @@ capital: ビュルゲルシュタット（※現世言語禁止後の扱い未�
 extra_infobox:
   元領土番号: "117, 114"
   主要民族・宗教: "未確定（宗主国次第としていた）"
-  旧宗主国（メイン）: "イェスペア連合王国"
-  呼称方針: "公式国名に「合州国」は使わない。分裂前の広域国家を「大フィロコン」と呼び分ける"
 
 primary_author: iukinkra02
 contributors:
   - { author: iukinkra02, role: "国家担当・原案" }
   - { author: qhqhterra, role: "運営・DB整理" }
 edit_history:
-  - { date: "2026-12-12", editor: qhqhterra, summary: "SOBORO_01（β版）へ一次ログ統合・確定事項を反映" }
-  - { date: "2026-12-16", editor: qhqhterra, summary: "β版 G1 フィロコンを真・データベース／Wiki表示試験サンプルへ変換（旧設定・未確定メモを分離）" }
+  - date: "2026-12-16"
+    editor: qhqhterra
+    summary: "SOBORO_01（β版）の G1 節を原文のままDB整理シートとして配置（見出しレベルのみ目次化調整）"
+  - date: "2026-12-12"
+    editor: qhqhterra
+    summary: "SOBORO_01（β版）へ一次ログ統合・確定事項を反映"
 
 reviewed_by: qhqhterra
 reviewed_at: "2026-12-12"
 
 addenda: []
 
-deprecated_notes:
-  - title: "公用語＝ドイツ語"
-    text: "ドイツ系宗主国を前提としていたが、旧447枠（抹消済み）離脱・イェスペア案・現世言語禁止により前提が消滅。"
-    source: "26/02/12 iukinkra02 / 26/04/18 yamato1423 / 26/04/10 qhqh123 / 26/08/09 thahca_ska"
-  - title: "エリムス植民地のWW1終戦後までの保持案"
-    text: "取り消し線およびフィロコン側の難色により短縮方向へ変更。"
-    source: "26/02/24 krasnyy69 / 26/05/22 iukinkra02"
-  - title: "解体処分"
-    text: "一時解体対象となったが撤回。"
-    source: "26/04/19 qhqh123"
-
-ideas:
-  - title: "植民地3分割枠の最終配分"
-    text: "赤（英独系で後に主要都市化）／青（赤と異なるが近しい文化圏）／黄（小規模・ハワイ的）の最終配分。"
-    source: "26/02/13, 26/02/23 iukinkra02"
-  - title: "WW3末期の首都核攻撃説"
-    text: "WW3末期に首都が核攻撃を受けた説（「WW3未定すぎる」との応答あり・WW3/核設定は全体で凍結中）。"
-    source: "26/05/08 qhqh123, iukinkra02"
-  - title: "GDP・人口規模の目安"
-    text: "「アメリカ並みではないだろうな」との規模感メモ。"
-    source: "26/02/26, 26/03/13 iukinkra02"
-  - title: "基軸通貨獲得と分裂による信用失墜案"
-    text: "大フィロコン成立後、戦間期クラールラントに次ぐ基軸通貨国へ移行し、分裂により信用失墜する案。"
-    source: "26/05/19 oriharu4851 / 26/05/21 kabane_yagi"
-  - title: "直行便案"
-    text: "他国からの直行便に関する打診メモ。"
-    source: "26/02/28 murabitomaikura"
-
 provenance:
+  source_platform: "Discord（素幌世界サーバー）"
+  source_channel: "#G1-フィロコン"
+  source_channel_url: null
   derived_from: ["soboro-01-ayarina"]
   upstream_origin: "[Googleドライブ/raw_export] 南北アヤリナ（7ch）＋現在の大国・コミュニティ（2026-12-08〜09取得）"

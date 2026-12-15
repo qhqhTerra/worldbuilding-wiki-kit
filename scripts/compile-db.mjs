@@ -100,7 +100,7 @@ function extractAndResolveFootnotes(mdBody) {
  */
 function convertReviewTags(mdBody) {
   const reviewItems = [];
-  const converted = mdBody.replace(/\[(要検討|未判定)(?:[:：]\s*([^\]]+))?\]/g, (full, kind, detail) => {
+  const converted = mdBody.replace(/`?\[(要検討|未判定)(?:[:：]\s*([^\]]+))?\]`?/g, (full, kind, detail) => {
     const cleanDetail = (detail || '').trim();
     reviewItems.push({ kind, detail: cleanDetail || kind });
     const title = cleanDetail ? `${kind}: ${cleanDetail}` : kind;
@@ -264,8 +264,11 @@ function addHeadingIdsAndExtractToc(htmlStr) {
   return { html: out, toc };
 }
 
+const NON_CANON_HEADING_RE = /(旧設定|撤回|未確定|検討中|アイディア|アイデア|没案)/;
+
 /**
- * Auto-link text nodes (longest-match first, once per target per page, skip headings/links/code/sup)
+ * Auto-link text nodes (longest-match first, once per target per page,
+ * skip headings/links/code/sup and non-canon sections like 旧設定 / 未確定メモ)
  */
 function applyAutoLinks(htmlStr, selfId, autoTerms, preLinkedIds, basePrefix) {
   const linkedTargets = new Set(preLinkedIds);
@@ -282,21 +285,47 @@ function applyAutoLinks(htmlStr, selfId, autoTerms, preLinkedIds, basePrefix) {
   const tokens = htmlStr.split(/(<[^>]+>)/g);
   const skipTags = new Set(['h1', 'h2', 'h3', 'h4', 'a', 'code', 'pre', 'sup']);
   let skipDepth = 0;
+  let inNonCanonSection = false;
+  let nonCanonLevel = 0;
+  let capturingHeadingLevel = 0;
+  let headingBuf = '';
 
   const result = tokens.map((tok) => {
     if (!tok) return '';
     if (tok.startsWith('<')) {
       const openMatch = tok.match(/^<([a-zA-Z0-9]+)(?:\s|>|\/)/);
       const closeMatch = tok.match(/^<\/([a-zA-Z0-9]+)\s*>/);
-      if (openMatch && !tok.endsWith('/>') && skipTags.has(openMatch[1].toLowerCase())) {
-        skipDepth += 1;
-      } else if (closeMatch && skipTags.has(closeMatch[1].toLowerCase())) {
-        skipDepth = Math.max(0, skipDepth - 1);
+      if (openMatch && !tok.endsWith('/>')) {
+        const tag = openMatch[1].toLowerCase();
+        if (skipTags.has(tag)) skipDepth += 1;
+        if (tag === 'h2' || tag === 'h3') {
+          capturingHeadingLevel = Number(tag.slice(1));
+          headingBuf = '';
+        }
+      } else if (closeMatch) {
+        const tag = closeMatch[1].toLowerCase();
+        if (skipTags.has(tag)) skipDepth = Math.max(0, skipDepth - 1);
+        if ((tag === 'h2' || tag === 'h3') && capturingHeadingLevel === Number(tag.slice(1))) {
+          const lvl = capturingHeadingLevel;
+          if (NON_CANON_HEADING_RE.test(headingBuf)) {
+            inNonCanonSection = true;
+            nonCanonLevel = lvl;
+          } else if (inNonCanonSection && lvl <= nonCanonLevel) {
+            inNonCanonSection = false;
+            nonCanonLevel = 0;
+          }
+          capturingHeadingLevel = 0;
+          headingBuf = '';
+        }
       }
       return tok;
     }
 
-    if (skipDepth > 0) return tok;
+    if (capturingHeadingLevel > 0) {
+      headingBuf += tok;
+    }
+
+    if (skipDepth > 0 || inNonCanonSection) return tok;
 
     return tok.replace(pattern, (word) => {
       const info = termMap.get(word);
@@ -799,9 +828,15 @@ function main() {
     import_meta: e.import_meta || null,
   }));
 
+  // Omit bulky quoted_body from the combined entities.json (keep full snapshot in per-page /api/wiki/<id>.json)
+  const slimPublicEntities = publicEntities.map((pe) => ({
+    ...pe,
+    edit_history: (pe.edit_history || []).map(({ quoted_body, ...rest }) => rest),
+  }));
+
   fs.writeFileSync(
     path.join(PUBLIC_DIR, 'entities.json'),
-    JSON.stringify(publicEntities, null, 2),
+    JSON.stringify(slimPublicEntities, null, 2),
     'utf-8'
   );
 
