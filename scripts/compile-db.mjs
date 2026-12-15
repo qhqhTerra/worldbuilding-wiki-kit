@@ -24,6 +24,7 @@ import {
 } from './site-paths.mjs';
 import { sanitizeHref, sanitizeHtmlContent } from './html-sanitizer.mjs';
 import { collectAndCopyMedia, parseCommonsSpec } from './media-helper.mjs';
+import { parseMarkDefinitions, resolveEntityMarks } from './marks-helper.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -641,26 +642,10 @@ function buildDefaultNavigation(config, basePrefix) {
   return groups;
 }
 
-/**
- * Parse optional data/navigation.yaml and validate internal/external links.
- */
-function resolveNavigation({ config, basePrefix, entityMap, categoryMap, authorProfiles, warnings }) {
-  const navPath = path.join(DATA_DIR, 'navigation.yaml');
-  const rawText = readTextIfExists(navPath);
-  if (!rawText) {
-    return buildDefaultNavigation(config, basePrefix);
-  }
-
-  const parsed = loadYamlSafe(rawText, 'data/navigation.yaml');
-  const rawGroups = Array.isArray(parsed.sidebar) ? parsed.sidebar : [];
-  if (rawGroups.length === 0) {
-    warnings.push('[WARN] data/navigation.yaml has no sidebar groups; falling back to default sidebar.');
-    return buildDefaultNavigation(config, basePrefix);
-  }
-
+function createInternalPathValidator({ config, entityMap, categoryMap, authorProfiles, warnings }) {
   const activeAuthorIds = new Set(authorProfiles.filter((a) => a.has_profile_page).map((a) => a.id));
 
-  function validateInternalPath(rawPath, label) {
+  return function validateInternalPath(rawPath, label) {
     const clean = String(rawPath).trim();
     const [pathOnly] = clean.split(/[?#]/);
     const normalized = pathOnly.endsWith('/') && pathOnly.length > 1 ? pathOnly.slice(0, -1) : pathOnly;
@@ -668,66 +653,66 @@ function resolveNavigation({ config, basePrefix, entityMap, categoryMap, authorP
     if (normalized === '/' || normalized === '') return;
     if (normalized === '/db') {
       if (!config.pages.database) {
-        warnings.push(`[WARN] data/navigation.yaml item "${label}" links to "${clean}", but pages.database is false.`);
+        warnings.push(`[WARN] ${label} links to "${clean}", but pages.database is false.`);
       }
       return;
     }
     if (normalized === '/categories') {
       if (!config.pages.categories) {
-        warnings.push(`[WARN] data/navigation.yaml item "${label}" links to "${clean}", but pages.categories is false.`);
+        warnings.push(`[WARN] ${label} links to "${clean}", but pages.categories is false.`);
       }
       return;
     }
     if (normalized.startsWith('/categories/')) {
       const cid = normalized.slice('/categories/'.length);
       if (!config.pages.categories) {
-        warnings.push(`[WARN] data/navigation.yaml item "${label}" links to "${clean}", but pages.categories is false.`);
+        warnings.push(`[WARN] ${label} links to "${clean}", but pages.categories is false.`);
       } else if (!categoryMap.has(cid)) {
-        warnings.push(`[WARN] data/navigation.yaml item "${label}" links to unknown category "${cid}".`);
+        warnings.push(`[WARN] ${label} links to unknown category "${cid}".`);
       }
       return;
     }
     if (normalized === '/stubs') {
       if (!config.pages.stubs) {
-        warnings.push(`[WARN] data/navigation.yaml item "${label}" links to "${clean}", but pages.stubs is false.`);
+        warnings.push(`[WARN] ${label} links to "${clean}", but pages.stubs is false.`);
       }
       return;
     }
     if (normalized === '/media') {
       if (!config.pages.media) {
-        warnings.push(`[WARN] data/navigation.yaml item "${label}" links to "${clean}", but pages.media is false.`);
+        warnings.push(`[WARN] ${label} links to "${clean}", but pages.media is false.`);
       }
       return;
     }
     if (normalized === '/open-issues') {
       if (!config.pages.openIssues) {
-        warnings.push(`[WARN] data/navigation.yaml item "${label}" links to "${clean}", but pages.openIssues is false.`);
+        warnings.push(`[WARN] ${label} links to "${clean}", but pages.openIssues is false.`);
       }
       return;
     }
     if (normalized === '/recent') {
       if (!config.pages.recent) {
-        warnings.push(`[WARN] data/navigation.yaml item "${label}" links to "${clean}", but pages.recent is false.`);
+        warnings.push(`[WARN] ${label} links to "${clean}", but pages.recent is false.`);
       }
       return;
     }
     if (normalized === '/rss.xml') {
       if (!config.pages.rss) {
-        warnings.push(`[WARN] data/navigation.yaml item "${label}" links to "${clean}", but pages.rss is false.`);
+        warnings.push(`[WARN] ${label} links to "${clean}", but pages.rss is false.`);
       }
       return;
     }
     if (normalized.startsWith('/wiki/')) {
       const eid = normalized.slice('/wiki/'.length);
       if (!entityMap.has(eid)) {
-        warnings.push(`[WARN] data/navigation.yaml item "${label}" links to unknown entity "${eid}".`);
+        warnings.push(`[WARN] ${label} links to unknown entity "${eid}".`);
       }
       return;
     }
     if (normalized.startsWith('/authors/')) {
       const aid = normalized.slice('/authors/'.length);
       if (!activeAuthorIds.has(aid)) {
-        warnings.push(`[WARN] data/navigation.yaml item "${label}" links to unavailable author page "${aid}".`);
+        warnings.push(`[WARN] ${label} links to unavailable author page "${aid}".`);
       }
       return;
     }
@@ -743,15 +728,32 @@ function resolveNavigation({ config, basePrefix, entityMap, categoryMap, authorP
     if (normalized.startsWith('/api/wiki/') && normalized.endsWith('.json')) {
       const eid = normalized.slice('/api/wiki/'.length, -5);
       if (!entityMap.has(eid)) {
-        warnings.push(`[WARN] data/navigation.yaml item "${label}" links to unknown API entity "${eid}".`);
+        warnings.push(`[WARN] ${label} links to unknown API entity "${eid}".`);
       }
       return;
     }
-    // Check if static file exists under public/
     const candidatePublic = path.join(PUBLIC_DIR, normalized.replace(/^\/+/, ''));
     if (fs.existsSync(candidatePublic)) return;
 
-    warnings.push(`[WARN] data/navigation.yaml item "${label}" points to unresolved internal path "${clean}".`);
+    warnings.push(`[WARN] ${label} points to unresolved internal path "${clean}".`);
+  };
+}
+
+/**
+ * Parse optional data/navigation.yaml and validate internal/external links.
+ */
+function resolveNavigation({ config, basePrefix, validateInternalPath, warnings }) {
+  const navPath = path.join(DATA_DIR, 'navigation.yaml');
+  const rawText = readTextIfExists(navPath);
+  if (!rawText) {
+    return buildDefaultNavigation(config, basePrefix);
+  }
+
+  const parsed = loadYamlSafe(rawText, 'data/navigation.yaml');
+  const rawGroups = Array.isArray(parsed.sidebar) ? parsed.sidebar : [];
+  if (rawGroups.length === 0) {
+    warnings.push('[WARN] data/navigation.yaml has no sidebar groups; falling back to default sidebar.');
+    return buildDefaultNavigation(config, basePrefix);
   }
 
   const resolvedGroups = [];
@@ -779,7 +781,7 @@ function resolveNavigation({ config, basePrefix, entityMap, categoryMap, authorP
           continue;
         }
         if (!p.startsWith('/')) p = `/${p}`;
-        validateInternalPath(p, label);
+        validateInternalPath(p, `data/navigation.yaml item "${label}"`);
         items.push({ label, href: `${basePrefix}${p}`, external: false });
       } else {
         warnings.push(`[WARN] data/navigation.yaml item "${label}" is missing "path" or "url".`);
@@ -1112,6 +1114,9 @@ function main() {
         deprecated_notes: deprecatedNotes,
         ideas,
         media: Array.isArray(meta.media) ? meta.media : [],
+        marks: Array.isArray(meta.marks) ? meta.marks : [],
+        resolved_marks: [],
+        body_sha256: null,
         infobox_images: Array.isArray(meta.infobox_images) ? meta.infobox_images : [],
         infobox_images_resolved: [],
         used_media_ids: [],
@@ -1597,13 +1602,39 @@ function main() {
     e.infobox_images_resolved = resolvedInfoboxImages;
   }
 
-  // 8c. Sidebar navigation (data/navigation.yaml or default fallback)
-  const navigation = resolveNavigation({
+  // 8c. Shared internal path validator, sidebar navigation, and page marks (data/marks.yaml + data/page_marks.yaml)
+  const validateInternalPath = createInternalPathValidator({
     config,
-    basePrefix,
     entityMap,
     categoryMap,
     authorProfiles,
+    warnings,
+  });
+
+  const navigation = resolveNavigation({
+    config,
+    basePrefix,
+    validateInternalPath,
+    warnings,
+  });
+
+  const marksRaw = loadYamlSafe(readTextIfExists(path.join(DATA_DIR, 'marks.yaml')), 'data/marks.yaml');
+  const { definitions: markDefinitions, defMap: markDefMap } = parseMarkDefinitions({
+    rawObj: marksRaw,
+    basePrefix,
+    mediaRegistry,
+    validateInternalPath,
+    warnings,
+  });
+  const pageMarksRaw = loadYamlSafe(
+    readTextIfExists(path.join(DATA_DIR, 'page_marks.yaml')),
+    'data/page_marks.yaml'
+  );
+  resolveEntityMarks({
+    entities,
+    entityMap,
+    defMap: markDefMap,
+    registryRaw: pageMarksRaw,
     warnings,
   });
 
@@ -1621,6 +1652,7 @@ function main() {
     category_root_ids: categoryRootIds,
     uncategorized_entities: uncategorizedEntities,
     media: mediaRegistry.allRecords,
+    marks_definitions: markDefinitions,
     open_issues: openIssues,
     recent_changes: recentChanges,
     recent_changes_total: recentChangesTotal,
@@ -1660,6 +1692,15 @@ function main() {
     edit_history: e.edit_history,
     reviewed_by: e.reviewed_by || null,
     reviewed_at: e.reviewed_at || null,
+    marks: (e.resolved_marks || []).map((m) => ({
+      id: m.id,
+      label: m.label,
+      source: m.source,
+      by: m.by,
+      date: m.date,
+      evidence: m.evidence,
+      status: m.status,
+    })),
     layers: {
       human_body: {
         canonical: true,
@@ -1825,6 +1866,14 @@ function main() {
     llmsLines.push('', '## カテゴリ一覧');
     for (const c of categories) {
       llmsLines.push(`- [${c.name}](${absoluteBase}/categories/${c.id}) (\`${c.id}\` / ${c.entities.length}件)`);
+    }
+  }
+  if (markDefinitions.length > 0) {
+    llmsLines.push('', '## ページマーク（インジケーター）定義');
+    for (const md of markDefinitions) {
+      const tier = md.allow_in_meta ? '普通マーク（記事側付与可）' : '重要マーク（台帳専用）';
+      const absLink = md.link_external ? md.link_href : `${siteOrigin}${md.link_href}`;
+      llmsLines.push(`- \`${md.id}\`: ${md.label} [${tier}] (${absLink})`);
     }
   }
   fs.writeFileSync(path.join(PUBLIC_DIR, 'llms.txt'), llmsLines.join('\n') + '\n', 'utf-8');

@@ -230,6 +230,50 @@ tr.stub-row:target td {
 }
 
 /* Typography (MediaWiki heading hierarchy) */
+.mw-heading-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-bottom: 1px solid var(--mw-border);
+  margin: 0 0 0.25rem;
+  padding-bottom: 0.2rem;
+}
+
+.mw-content .mw-heading-row h1 {
+  margin: 0;
+  padding: 0;
+  border-bottom: none;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.mw-indicators {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+.mw-indicator {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+}
+
+.mw-indicator-icon {
+  display: block;
+  height: 22px;
+  width: auto;
+  max-width: 48px;
+}
+
+.mw-indicator-outdated {
+  opacity: 0.45;
+  filter: grayscale(100%);
+}
+
 .mw-content h1 {
   font-family: "Linux Libertine", Georgia, "Yu Mincho", serif;
   font-size: 1.8rem;

@@ -673,6 +673,165 @@ body_kind: article
   }
 });
 
+test('7. Page Marks: 2-tier authority (registry-only vs allow_in_meta), definition order, body hash check (CRLF/BOM safe), outdated grayscale, JSON/llms outputs, and edit_history.recorded_by', () => {
+  const dir = createIsolatedCopy();
+  try {
+    // 1. Place safe SVG icons & one unsafe SVG icon under data/media/marks/
+    const marksMediaDir = path.join(dir, 'data/media/marks');
+    fs.mkdirSync(marksMediaDir, { recursive: true });
+    const safeSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="#36c"/></svg>';
+    fs.writeFileSync(path.join(marksMediaDir, 'reviewed.svg'), safeSvg, 'utf-8');
+    fs.writeFileSync(path.join(marksMediaDir, 'major_power.svg'), safeSvg, 'utf-8');
+    fs.writeFileSync(path.join(marksMediaDir, 'novel.svg'), safeSvg, 'utf-8');
+    fs.writeFileSync(
+      path.join(marksMediaDir, 'evil.svg'),
+      '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><circle cx="8" cy="8" r="6"/></svg>',
+      'utf-8'
+    );
+
+    // 2. Define data/marks.yaml (order: reviewed -> major_power -> novel -> evil_mark)
+    fs.writeFileSync(
+      path.join(dir, 'data/marks.yaml'),
+      `marks:
+  reviewed:
+    label: 審査済み（テスト運営）
+    icon: /media/marks/reviewed.svg
+    link: /wiki/alphania
+    license: CC0
+    allow_in_meta: false
+    require_date: true
+  major_power:
+    label: 公認大国
+    icon: /media/marks/major_power.svg
+    link: /db/?type=country
+  novel:
+    label: 小説
+    icon: /media/marks/novel.svg
+    link: /db/
+    allow_in_meta: true
+  evil_mark:
+    label: 危険アイコンテスト
+    icon: /media/marks/evil.svg
+    link: /db/
+`,
+      'utf-8'
+    );
+
+    // 3. First compile once to read exact body_sha256 for alphania, then convert alphania body.md to BOM+CRLF
+    const preRes = runNode(dir, 'scripts/compile-db.mjs');
+    assert.equal(preRes.status, 0, preRes.stderr);
+    const preDb = JSON.parse(fs.readFileSync(path.join(dir, 'src/generated/db.json'), 'utf-8'));
+    const alphaHash = preDb.entities.find((e) => e.id === 'alphania').body_sha256;
+    assert.ok(alphaHash && alphaHash.length === 64);
+
+    const alphaBodyPath = path.join(dir, 'data/entities/alphania/body.md');
+    const alphaBodyOrig = fs.readFileSync(alphaBodyPath, 'utf-8').replace(/\r\n/g, '\n');
+    fs.writeFileSync(alphaBodyPath, '\uFEFF' + alphaBodyOrig.replace(/\n/g, '\r\n'), 'utf-8');
+
+    // 4. Add marks (ordinary + disallowed registry-only) and recorded_by to alphania meta.yaml
+    const alphaMetaPath = path.join(dir, 'data/entities/alphania/meta.yaml');
+    const alphaMeta = fs.readFileSync(alphaMetaPath, 'utf-8');
+    fs.writeFileSync(
+      alphaMetaPath,
+      alphaMeta.replace(
+        '    summary: "サンプル完成品Wiki記事として整備"',
+        '    summary: "サンプル完成品Wiki記事として整備"\n    recorded_by: bot_transcriber'
+      ) + '\nmarks:\n  - novel\n  - major_power\n',
+      'utf-8'
+    );
+
+    // 5. Write data/page_marks.yaml (valid prefix hash on alphania, outdated hash on betaland, duplicate & unknown mark)
+    fs.writeFileSync(
+      path.join(dir, 'data/page_marks.yaml'),
+      `assignments:
+  - entity: alphania
+    mark: reviewed
+    by: hogehoge
+    date: "2026-12-10"
+    hash: "sha256:0000000000000000"
+  - entity: alphania
+    mark: reviewed
+    by: hogehoge
+    date: "2026-12-16"
+    evidence: "https://example.org/review/1"
+    hash: "sha256:${alphaHash.slice(0, 16)}"
+  - entity: alphania
+    mark: major_power
+  - entity: betaland
+    mark: reviewed
+    by: hogehoge
+    date: "2026-12-15"
+    hash: "sha256:deadbeef12345678"
+  - entity: betaland
+    mark: unknown_mark
+    date: "2026-12-15"
+`,
+      'utf-8'
+    );
+
+    const res = runNode(dir, 'scripts/compile-db.mjs');
+    assert.equal(res.status, 0, res.stderr);
+
+    const db = JSON.parse(fs.readFileSync(path.join(dir, 'src/generated/db.json'), 'utf-8'));
+    const warnText = db.warnings.join('\n');
+
+    // Verify expected warnings
+    assert.match(warnText, /Rejected unsafe SVG.*evil\.svg/);
+    assert.match(warnText, /registry-only mark "major_power"/);
+    assert.match(warnText, /duplicate assignment for \(alphania, reviewed\)/);
+    assert.match(warnText, /undefined mark "unknown_mark"/);
+    assert.match(warnText, /Mark "reviewed" on entity "betaland" is outdated.*Current body hash: sha256:/);
+
+    // Verify alphania resolved_marks order (reviewed -> major_power -> novel) and statuses
+    const alpha = db.entities.find((e) => e.id === 'alphania');
+    assert.deepEqual(
+      alpha.resolved_marks.map((m) => m.id),
+      ['reviewed', 'major_power', 'novel']
+    );
+    assert.equal(alpha.resolved_marks[0].status, 'valid', 'BOM+CRLF body.md must still match LF-normalized SHA-256');
+    assert.equal(alpha.resolved_marks[0].date, '2026-12-16', 'Newer duplicate date should win');
+    assert.equal(alpha.resolved_marks[1].source, 'registry');
+    assert.equal(alpha.resolved_marks[1].status, 'unverified');
+    assert.equal(alpha.resolved_marks[2].source, 'meta');
+
+    // Verify betaland outdated mark
+    const beta = db.entities.find((e) => e.id === 'betaland');
+    assert.equal(beta.resolved_marks.length, 1);
+    assert.equal(beta.resolved_marks[0].status, 'outdated');
+    assert.match(beta.resolved_marks[0].tooltip, /2026-12-15・確認後に変更あり/);
+
+    // Verify public JSON outputs (structured marks without icon_url) & llms.txt definitions
+    const pubEntities = JSON.parse(fs.readFileSync(path.join(dir, 'public/entities.json'), 'utf-8'));
+    const pubAlpha = pubEntities.find((e) => e.id === 'alphania');
+    assert.equal(pubAlpha.marks.length, 3);
+    assert.equal(pubAlpha.marks[0].icon_url, undefined);
+    assert.equal(pubAlpha.marks[0].status, 'valid');
+
+    const llms = fs.readFileSync(path.join(dir, 'public/llms.txt'), 'utf-8');
+    assert.match(llms, /ページマーク（インジケーター）定義/);
+    assert.match(llms, /`reviewed`: 審査済み（テスト運営） \[重要マーク（台帳専用）\]/);
+    assert.match(llms, /`novel`: 小説 \[普通マーク（記事側付与可）\]/);
+
+    // Build Astro and verify rendered HTML indicators & recorded_by
+    const astroBin = path.join(dir, 'node_modules/astro/astro.js');
+    execFileSync(process.execPath, [astroBin, 'build'], {
+      cwd: dir,
+      encoding: 'utf-8',
+      env: { ...process.env, ASTRO_TELEMETRY_DISABLED: '1' },
+    });
+    const alphaHtml = fs.readFileSync(path.join(dir, 'dist/wiki/alphania/index.html'), 'utf-8');
+    assert.ok(alphaHtml.includes('class="mw-indicators"'));
+    assert.ok(alphaHtml.includes('審査済み（テスト運営）（2026-12-16）'));
+    assert.ok(alphaHtml.includes('転記: bot_transcriber'));
+
+    const betaHtml = fs.readFileSync(path.join(dir, 'dist/wiki/betaland/index.html'), 'utf-8');
+    assert.ok(betaHtml.includes('mw-indicator-outdated'));
+    assert.ok(betaHtml.includes('確認後に変更あり'));
+  } finally {
+    cleanupDir(dir);
+  }
+});
+
 let passed = 0;
 let failed = 0;
 for (const { name, fn } of registeredTests) {

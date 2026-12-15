@@ -37,8 +37,9 @@ canonical_html_policy: scripts/html-sanitizer.mjs
 | `media` | — | array | 任意：記事フォルダ内画像のクレジット情報配列：`[{ file: "flag.png", title: "国旗", author: "hogehoge", license: "CC BY-SA 4.0", source: "https://...", description: "..." }]`（未記載でも画像表示可） |
 | `primary_author` | — | string \| null | 主担当・主執筆者のIDまたはクレジット文字列（未登録文字列も可） |
 | `contributors` | — | array | 関与者配列：`[{ author: "hogehoge", role: "執筆" }]` |
-| `edit_history` | — | array | 簡易編集履歴配列（新しい順推奨）。通常編集は `{ date, editor, summary }`。新規作成時は任意で `kind: "create"` を付けると `/recent/` 等に「新」マークを表示。外部Wiki引用起点は `kind: "import"` を底に置く（下記参照） |
-| `reviewed_by` / `reviewed_at` | — | string \| null | 人間による審査証跡 |
+| `edit_history` | — | array | 簡易編集履歴配列（新しい順推奨）。通常編集は `{ date, editor, summary, recorded_by }`（`recorded_by` は代理転記者・任意）。新規作成時は任意で `kind: "create"` を付けると `/recent/` 等に「新」マークを表示。外部Wiki引用起点は `kind: "import"` を底に置く（下記参照） |
+| `reviewed_by` / `reviewed_at` | — | string \| null | 任意の確認メモ（`meta.yaml` 側の自己申告欄。上位権限による正式な付与・台帳管理には `data/page_marks.yaml` を使用してください） |
+| `marks` | — | array | 任意：記事側から付与する普通マーク配列（`data/marks.yaml` で `allow_in_meta: true` が設定されたマークのみ有効。台帳専用の重要マークを書いても無視＋警告されます）。文字列（`"novel"`）または `{ mark, by, date, evidence, hash }` 形式で記述 |
 | `addenda` | — | array | 誰の何日の追記配列：`[{ id, date, author, kind, source, text, recorded_by, verified_by }]` |
 | `provenance` | — | object | 典拠メタ：`{ source_platform, source_scope, source_channel, source_channel_url, derived_from, upstream_origin }` |
 | `ideas` / `deprecated_notes` | — | array | 任意：本文とは別に折りたたみ枠へ保管したい未確定メモ・旧設定 `[{ title, text, source }]` |
@@ -145,7 +146,60 @@ license: CC-BY-SA-4.0
 
 ---
 
-## 5. その他のマスタファイルと表示設定
+## 5. ページマーク（タイトル横インジケーター：`data/marks.yaml` ＋ `data/page_marks.yaml`）
+
+MediaWiki のページ状態インジケーターのように、記事タイトル横に複数のアイコンを横並び表示できます。審査専用ではなく、**① 上位権限（台帳）にしか付けられない重要マーク** と **② 誰でも（記事側 `meta.yaml` から）付けられる普通マーク** の 2 種類を汎用的に使い分けられます（審査済み・秀逸な記事・公認大国・小説・bot 製記事・AI 不使用宣言など、用途はコミュニティの運用次第）。
+
+### 5.1 定義ファイル：`data/marks.yaml`（任意）
+
+表示順は `marks` の定義順になります。アイコンはリポジトリ内画像のみ許可され、`data/media/` の自動コピーおよび SVG 安全検査がそのまま適用されます。
+
+```yaml
+marks:
+  reviewed:
+    label: 審査済み（〇〇運営）
+    icon: /media/marks/reviewed.svg       # data/media/marks/reviewed.svg を配置
+    link: /wiki/review_policy             # 内部パスまたは https:// URL
+    license: CC0                          # 任意
+    allow_in_meta: false                  # 既定 false（台帳専用・上位権限向け重要マーク）
+    require_date: true                    # 任意（true で日付欠落時にビルド警告）
+  major_power:
+    label: 公認大国
+    icon: /media/marks/major_power.svg
+    link: /db/?type=country
+  novel:
+    label: 小説
+    icon: /media/marks/novel.svg
+    link: /db/?type=novel
+    allow_in_meta: true                   # true で各記事 meta.yaml の marks からも付与可（普通マーク）
+```
+
+### 5.2 付与台帳：`data/page_marks.yaml`（任意）
+
+```yaml
+assignments:
+  - entity: alphania
+    mark: reviewed
+    by: hogehoge                          # 任意（付与者）
+    date: "2026-12-16"                    # 任意（指定時はツールチップ等へ必ず表示）
+    evidence: "https://example.org/log"   # 任意（根拠 URL またはテキスト）
+    hash: "sha256:a1b2c3d4e5f67890"       # 任意（body.md フロントマター除外本文の SHA-256。フル64文字または先頭8文字以上）
+  - entity: alphania
+    mark: major_power
+```
+
+- **本文ハッシュ照合（任意）**：`hash` を記載した場合、`body.md` のフロントマターを除いた本文（BOM 除去・LF 正規化・前後空白トリム）の SHA-256 と照合します。不一致の場合はアイコンを薄く灰色表示し「確認後に変更あり」と表示します（印は消さず来歴を残し、ビルド警告に現在ハッシュ値を出力します）。
+- **重複行**：同一 `(entity, mark)` が複数行ある場合は警告を出し、日付が新しい 1 件を採用します（過去の付与履歴は GitHub の台帳コミット履歴へ委譲）。
+- **機械向け出力**：`entities.json` / `/api/wiki/<id>.json` にはアイコン URL ではなく `marks: [{ id, label, source, by, date, evidence, status }]`（`status`: `valid` / `outdated` / `unverified`）を出力し、`llms.txt` には定義一覧を出力します。
+
+### 5.3 権限管理と「記録上の日付」の住み分け
+
+- `data/marks.yaml`・`data/page_marks.yaml`・`data/categories.md` 等を誰が変更できるかは、キット内に認証を作らず GitHub の **CODEOWNERS** と **Rulesets** で守ります（ひな型：[`.github/CODEOWNERS.example`](../.github/CODEOWNERS.example)）。
+- キット内の日付（`edit_history`・`addenda`・`page_marks.yaml`）はあくまで「記録上の日付（自己申告）」です。外部へ証明する時刻証拠には、GitHub サーバー側の push / PR マージ / Actions 記録や、Software Heritage・Wayback Machine（Save Page Now）等の外部アーカイブを併用してください。
+
+---
+
+## 6. その他のマスタファイルと表示設定
 
 - **`data/categories.md`**: 2スペースインデント箇条書きで階層定義。`- 表示名 [id: cat_id]`、代表記事付きは `[id: cat_id, main: entity_id]`、複数親DAG参照は `- @cat_id`。
 - **`data/stubs.yaml`**: `stubs: [{ id, name, aliases, note }]`。本文中の該当語が `/stubs/#<id>` への赤リンクになります（`pages.stubs: false` 時はリンクなしの赤字表示）。

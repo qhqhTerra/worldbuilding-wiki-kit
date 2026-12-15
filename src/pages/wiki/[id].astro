@@ -44,6 +44,7 @@ const extraInfobox = entity.extra_infobox && typeof entity.extra_infobox === 'ob
 const mediaMap = new Map((db.media || []).map((m) => [m.id, m]));
 const usedMediaItems = (entity.used_media_ids || []).map((mid) => mediaMap.get(mid)).filter(Boolean);
 const infoboxImages = Array.isArray(entity.infobox_images_resolved) ? entity.infobox_images_resolved : [];
+const pageMarks = Array.isArray(entity.resolved_marks) ? entity.resolved_marks : [];
 
 const showEmptyFields = Boolean(config.article.showEmptyFields);
 const backlinkMode = config.article.backlinkMode || 'separate';
@@ -101,10 +102,27 @@ const repoHistoryUrl = config.repositoryUrl
     </div>
   )}
 
-  <h1>
-    {entity.code && <span style="font-family:sans-serif; font-size:0.65em; color:var(--mw-muted); margin-right:0.35rem;">[{entity.code}]</span>}
-    {entity.name}
-  </h1>
+  <div class="mw-heading-row">
+    <h1>
+      {entity.code && <span style="font-family:sans-serif; font-size:0.65em; color:var(--mw-muted); margin-right:0.35rem;">[{entity.code}]</span>}
+      {entity.name}
+    </h1>
+    {pageMarks.length > 0 && (
+      <div class="mw-indicators" aria-label="ページマーク">
+        {pageMarks.map((m) => (
+          <a
+            class={`mw-indicator${m.status === 'outdated' ? ' mw-indicator-outdated' : ''}`}
+            href={m.link_href}
+            title={m.tooltip}
+            aria-label={m.tooltip}
+            rel={m.link_external ? 'noopener noreferrer' : undefined}
+          >
+            <img src={m.icon_url} alt={m.label} class="mw-indicator-icon" />
+          </a>
+        ))}
+      </div>
+    )}
+  </div>
   <p class="mw-site-sub">
     {config.siteName} より
     ｜ {bodyKindLabel}
@@ -495,6 +513,9 @@ const repoHistoryUrl = config.repositoryUrl
                   {h.kind === 'create' && <span class="mw-rc-new" style="margin-left:0.35rem;">新</span>}
                   {h.kind === 'import' && <span style="margin-left:0.35rem; font-weight:700; color:var(--mw-ink);">[引用・履歴継承]</span>}
                   {' '}— {ed?.href ? <a href={ed.href}>{ed.label}</a> : (ed?.label || '—')}: {h.summary}
+                  {h.recorded_by && (
+                    <span style="color:var(--mw-muted); font-size:0.86em;">（転記: {h.recorded_by}）</span>
+                  )}
                 </div>
                 {h.kind === 'import' && (
                   <div style="margin:0.25rem 0 0 0.5rem; padding-left:0.65rem; border-left:2px solid var(--mw-border-light);">
@@ -562,6 +583,44 @@ const repoHistoryUrl = config.repositoryUrl
         {entity.provenance.derived_from?.length > 0 && <> ／ 由来DB: {entity.provenance.derived_from.join(', ')}</>}
         {entity.provenance.upstream_origin && <> ／ 上流原本: {entity.provenance.upstream_origin}</>}
       </p>
+    )}
+
+    {pageMarks.length > 0 && (
+      <div style="margin:0.35rem 0;">
+        付与されているページマーク:
+        <ul style="margin:0.2rem 0 0; padding-left:1.25rem;">
+          {pageMarks.map((m) => {
+            const byActor = resolveAuthor(m.by);
+            return (
+              <li>
+                <a href={m.link_href} rel={m.link_external ? 'noopener noreferrer' : undefined}>
+                  <strong>{m.label}</strong>
+                </a>
+                {m.date && <>（{m.date}）</>}
+                {byActor && (
+                  <>
+                    {' '}— 付与:{' '}
+                    {byActor.href ? <a href={byActor.href}>{byActor.label}</a> : byActor.label}
+                  </>
+                )}
+                {m.status === 'outdated' && (
+                  <span style="color:#8a5200; font-weight:700;"> [確認後に変更あり]</span>
+                )}
+                {m.evidence && (
+                  <>
+                    {' '}／ 根拠:{' '}
+                    {m.evidence_url ? (
+                      <a href={m.evidence_url} rel="noopener noreferrer">{m.evidence_url} ↗</a>
+                    ) : (
+                      m.evidence
+                    )}
+                  </>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
     )}
 
     {usedMediaItems.length > 0 && (

@@ -1,0 +1,37 @@
+# GitHub CODEOWNERS template for Worldbuilding Wiki Kit
+#
+# To activate branch/file-level approval boundaries in your own world repository:
+# 1. Copy this file to `.github/CODEOWNERS`
+# 2. Replace `@your-org/...` with your actual GitHub teams or usernames
+# 3. Enable GitHub Rulesets on `main` (require pull requests, require review from Code Owners,
+#    disallow force pushes and branch deletion)
+#
+# Note: If you run an AI agent or bot to open PRs, give it a separate GitHub App or machine identity
+# so GitHub's "cannot approve your own PR" rule enforces human approval.
+
+# Site code, compiler, build workflows, and governance rules -> Administrators
+/site.config.mjs                    @your-org/admins
+/astro.config.mjs                   @your-org/admins
+/package.json                       @your-org/admins
+/package-lock.json                  @your-org/admins
+/src/                               @your-org/admins
+/scripts/                           @your-org/admins
+/tests/                             @your-org/admins
+/.github/                           @your-org/admins
+
+# Registry-only important marks, taxonomy, navigation, and shared registries -> Reviewers / Maintainers
+/data/marks.yaml                    @your-org/reviewers
+/data/page_marks.yaml               @your-org/reviewers
+/data/categories.md                 @your-org/reviewers
+/data/navigation.yaml               @your-org/reviewers
+/data/authors.yaml                  @your-org/reviewers
+/data/interwiki.yaml                @your-org/reviewers
+/data/media.yaml                    @your-org/reviewers
+
+# World entities & articles -> Editors
+/data/entities/                     @your-org/editors
+/data/stubs.yaml                    @your-org/editors
+/data/media/                        @your-org/editors
+
+# Self-submitted participant profiles (per-person lines can be added below)
+/data/profiles/                     @your-org/editors

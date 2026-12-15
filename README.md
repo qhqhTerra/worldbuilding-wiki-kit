@@ -68,7 +68,9 @@ Discord などを一次情報・議論の拠点としつつ、公開側を **Git
 | `data/categories.md` | カテゴリツリー定義（1ファイル中央管理・複数親DAG対応） | 運営・編集者（＋各自のLLM） |
 | `data/stubs.yaml` | 未作成の重要固有名詞台帳（赤リンク先：`/stubs/#<id>`） | 運営・編集者 |
 | `data/media/`・`data/media.yaml` | 任意：サイト共有画像および画像クレジット台帳（記事固有画像は `data/entities/<id>/` に配置） | 編集者（任意） |
+| `data/marks.yaml`・`data/page_marks.yaml` | 任意：記事タイトル横のページマーク（重要マーク台帳・普通マーク定義） | 管理者・審査者（任意） |
 | `data/navigation.yaml` | 任意：サイドバーの項目・グループ・外部リンク定義（未配置時は標準フォールバック） | 管理者（任意） |
+| `.github/CODEOWNERS.example` | 権限分離（編集者・審査者・管理者）用の GitHub CODEOWNERS ひな型 | 管理者（導入時） |
 | `data/authors.yaml` | 人物ID・呼称の対照表（未登録クレジット文字列でもビルド可） | 運営・編集者（任意） |
 | `data/profiles/<id>.md` | 自己紹介記事（配置した人のみ `/authors/<id>/` ページ生成） | 希望する参加者（任意） |
 | `data/interwiki.yaml` | 他Wikiへのインターウィキ定義（`$1` / `oldid=$2` / `User:$1`） | 管理者・編集者 |
