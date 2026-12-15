@@ -1,0 +1,31 @@
+id: kurose
+type: country
+name: 黒瀬自由市
+aliases: ["黒瀬市"]
+link_mode: auto
+status: 検討中
+
+categories:
+  - cat_kurose
+  - countries
+
+region: 北部大陸
+era: 現代
+government: 自由都市
+capital: 黒瀬
+population: 850000
+area_km2: 1200
+
+primary_author: user_beta
+reviewed_by: user_alpha
+reviewed_at: "2026-12-15"
+
+addenda:
+  - id: add_20261215_01
+    date: "2026-12-15"
+    author: user_beta
+    kind: 初期メモ
+    source: "Discord #国家案"
+    text: "ヴァレリア共和国との関税協定を軸に栄えた港湾都市国家。北方通商同盟の原加盟国。詳細本文は後日執筆予定。"
+    recorded_by: ai_bot_scribe
+    verified_by: user_alpha

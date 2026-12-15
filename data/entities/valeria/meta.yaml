@@ -1,0 +1,46 @@
+id: valeria
+type: country
+name: ヴァレリア共和国
+aliases: ["ヴァレリア", "ヴァレリア第一共和国"]
+link_mode: auto
+status: 正史確定
+
+categories:
+  - cat_valeria
+  - countries
+
+region: 北部大陸
+era: 現代
+government: 議院内閣制共和国
+capital: ヴァルハ市
+population: 12400000
+area_km2: 84200
+
+primary_author: user_alpha
+reviewed_by: user_alpha
+reviewed_at: "2026-12-15"
+
+addenda:
+  - id: add_20261214_01
+    date: "2026-12-14"
+    author: user_beta
+    kind: 設定追加
+    source: "Discord #歴史会議"
+    text: "1892年の黒瀬自由市との関税協定により、北岸港湾が自由貿易区に指定された。"
+    recorded_by: ai_bot_scribe
+    verified_by: user_alpha
+
+import_meta:
+  source_wiki: "サンプル旧Wiki (Miraheze)"
+  source_url: "https://example.miraheze.org/wiki/%E3%83%B4%E3%82%A1%E3%83%AC%E3%83%AA%E3%82%A2%E5%85%B1%E5%92%8C%E5%9B%BD"
+  retrieved_at: "2026-12-15"
+  forked_by: user_alpha
+  modified: true
+  modification_note: "MediaWiki XMLダンプからMarkdown/YAML形式へ変換"
+  source_license: "CC BY-SA 4.0"
+  license: "CC BY-SA 4.0"
+  license_url: "https://creativecommons.org/licenses/by-sa/4.0/"
+  needs_license_review: false
+  original_contributors:
+    - { name: "OldEditorA", edits: 12 }
+    - { name: "OldEditorB", edits: 4 }

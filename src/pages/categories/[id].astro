@@ -1,0 +1,70 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import db from '../../generated/db.json';
+
+export function getStaticPaths() {
+  return db.categories.map((c) => ({ params: { id: c.id }, props: { category: c } }));
+}
+
+const { category } = Astro.props;
+const base = db.base_prefix || '';
+const catMap = Object.fromEntries(db.categories.map((c) => [c.id, c]));
+const parents = (category.parent_ids || []).map((pid) => catMap[pid]).filter(Boolean);
+const children = (category.child_ids || []).map((cid) => catMap[cid]).filter(Boolean);
+---
+<BaseLayout title={`カテゴリ:${category.name}`} activeTab="categories">
+  <h1>カテゴリ:{category.name}</h1>
+  <p class="mw-site-sub">カテゴリID: <code>{category.id}</code></p>
+
+  {category.main_entity && (
+    <div class="ambox">
+      このカテゴリの代表記事:
+      <a class={category.main_entity.has_article ? 'wiki-link' : 'wiki-link db-only-link'} href={`${base}/wiki/${category.main_entity.id}`}>
+        <strong>{category.main_entity.name}</strong>
+      </a>
+    </div>
+  )}
+
+  <h2>下位カテゴリ</h2>
+  {children.length > 0 ? (
+    <ul>
+      {children.map((ch) => (
+        <li>
+          <a href={`${base}/categories/${ch.id}`}>{ch.name}</a>
+          <span style="color:var(--mw-muted);">（所属 {ch.entities.length}件）</span>
+        </li>
+      ))}
+    </ul>
+  ) : (
+    <p style="color:var(--mw-muted);">下位カテゴリはありません。</p>
+  )}
+
+  <h2>カテゴリ「{category.name}」に属するページ</h2>
+  {category.entities?.length > 0 ? (
+    <ul>
+      {category.entities.map((ent) => (
+        <li>
+          <a class={ent.has_article ? 'wiki-link' : 'wiki-link db-only-link'} href={`${base}/wiki/${ent.id}`}>
+            {ent.name}
+          </a>
+          <span style="color:var(--mw-muted);">（{ent.has_article ? 'Wiki記事' : 'DB登録のみ'}）</span>
+        </li>
+      ))}
+    </ul>
+  ) : (
+    <p style="color:var(--mw-muted);">直接所属するページはありません。</p>
+  )}
+
+  <div class="catlinks">
+    上位カテゴリ:
+    {parents.length > 0 ? (
+      <ul>
+        {parents.map((p) => (
+          <li><a href={`${base}/categories/${p.id}`}>{p.name}</a></li>
+        ))}
+      </ul>
+    ) : (
+      <span><a href={`${base}/categories/`}>最上位（カテゴリツリー）</a></span>
+    )}
+  </div>
+</BaseLayout>

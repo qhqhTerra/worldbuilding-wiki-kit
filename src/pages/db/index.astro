@@ -1,0 +1,125 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import db from '../../generated/db.json';
+
+const base = db.base_prefix || '';
+const regions = [...new Set(db.entities.map((e) => e.region).filter(Boolean))];
+const types = [...new Set(db.entities.map((e) => e.type).filter(Boolean))];
+---
+<BaseLayout title="DB探索ビュー" activeTab="db">
+  <h1>DB探索ビュー</h1>
+  <p class="mw-site-sub">未記事化（<code>meta.yaml</code> のみ）の項目も含めた全エンティティ一覧</p>
+
+  <div class="db-controls">
+    <input id="q" type="search" placeholder="名称・別名・首都・追記メモで検索..." style="min-width:240px;" />
+    <select id="filter-state">
+      <option value="">記事状態：すべて</option>
+      <option value="article">記事化済みのみ</option>
+      <option value="db">DB登録のみ（未記事化）</option>
+    </select>
+    <select id="filter-type">
+      <option value="">種別：すべて</option>
+      {types.map((t) => <option value={t}>{t}</option>)}
+    </select>
+    <select id="filter-region">
+      <option value="">地域：すべて</option>
+      {regions.map((r) => <option value={r}>{r}</option>)}
+    </select>
+    <select id="sort-by">
+      <option value="name">並べ替え：名称順</option>
+      <option value="population_desc">並べ替え：人口の多い順</option>
+      <option value="state">並べ替え：記事化済み優先</option>
+    </select>
+  </div>
+
+  <table class="wikitable">
+    <thead>
+      <tr>
+        <th>名称</th>
+        <th>種別</th>
+        <th>状態</th>
+        <th>地域 / 時代</th>
+        <th>政体 / 首都</th>
+        <th style="text-align:right;">人口</th>
+        <th>正史区分</th>
+      </tr>
+    </thead>
+    <tbody id="db-rows">
+      {db.entities.map((e) => {
+        const memoText = (e.addenda || []).map((a) => a.text || '').join(' ');
+        const searchIndex = [e.name, ...(e.aliases || []), e.region || '', e.capital || '', e.government || '', memoText]
+          .join(' ')
+          .toLowerCase();
+        return (
+          <tr
+            data-search={searchIndex}
+            data-state={e.has_article ? 'article' : 'db'}
+            data-type={e.type || ''}
+            data-region={e.region || ''}
+            data-name={e.name}
+            data-pop={e.population ?? -1}
+          >
+            <td>
+              <a class={e.has_article ? 'wiki-link' : 'wiki-link db-only-link'} href={`${base}/wiki/${e.id}`}>
+                <strong>{e.name}</strong>
+              </a>
+              {e.aliases?.length > 0 && (
+                <div style="font-size:0.78rem; color:var(--mw-muted);">別名: {e.aliases.join('、')}</div>
+              )}
+            </td>
+            <td><code>{e.type || '—'}</code></td>
+            <td>{e.has_article ? '記事化済み' : 'DB登録のみ'}</td>
+            <td>{e.region || '—'} / {e.era || '—'}</td>
+            <td>{e.government || '—'} / {e.capital || '—'}</td>
+            <td style="text-align:right;">{typeof e.population === 'number' ? e.population.toLocaleString('ja-JP') : '—'}</td>
+            <td>{e.status || '—'}</td>
+          </tr>
+        );
+      })}
+    </tbody>
+  </table>
+
+  <script>
+    const q = document.getElementById('q');
+    const st = document.getElementById('filter-state');
+    const tp = document.getElementById('filter-type');
+    const rg = document.getElementById('filter-region');
+    const sb = document.getElementById('sort-by');
+    const tbody = document.getElementById('db-rows');
+
+    function updateTable() {
+      const kw = (q.value || '').trim().toLowerCase();
+      const sVal = st.value;
+      const tVal = tp.value;
+      const rVal = rg.value;
+      const rows = Array.from(tbody.querySelectorAll('tr'));
+
+      rows.sort((a, b) => {
+        if (sb.value === 'population_desc') {
+          return Number(b.dataset.pop) - Number(a.dataset.pop);
+        }
+        if (sb.value === 'state') {
+          if (a.dataset.state !== b.dataset.state) {
+            return a.dataset.state === 'article' ? -1 : 1;
+          }
+        }
+        return (a.dataset.name || '').localeCompare(b.dataset.name || '', 'ja');
+      });
+
+      rows.forEach((tr) => {
+        const okKw = !kw || (tr.dataset.search || '').includes(kw);
+        const okSt = !sVal || tr.dataset.state === sVal;
+        const okTp = !tVal || tr.dataset.type === tVal;
+        const okRg = !rVal || tr.dataset.region === rVal;
+        tr.style.display = okKw && okSt && okTp && okRg ? '' : 'none';
+        tbody.appendChild(tr);
+      });
+    }
+
+    q.addEventListener('input', updateTable);
+    st.addEventListener('change', updateTable);
+    tp.addEventListener('change', updateTable);
+    rg.addEventListener('change', updateTable);
+    sb.addEventListener('change', updateTable);
+  </script>
+</BaseLayout>

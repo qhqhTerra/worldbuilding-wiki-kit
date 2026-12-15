@@ -1,0 +1,45 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import db from '../../generated/db.json';
+
+const base = db.base_prefix || '';
+---
+<BaseLayout title="未作成語（赤リンク）一覧" activeTab="stubs">
+  <h1>未作成語（赤リンク）一覧</h1>
+  <p class="mw-site-sub"><code>data/stubs.yaml</code> に登録されている未記事化の重要固有名詞と言及元ページ</p>
+
+  {db.stubs.length > 0 ? (
+    <table class="wikitable">
+      <thead>
+        <tr>
+          <th>用語名</th>
+          <th>別名</th>
+          <th>メモ</th>
+          <th>言及しているページ</th>
+        </tr>
+      </thead>
+      <tbody>
+        {db.stubs.map((s) => (
+          <tr>
+            <td><span class="stub-link"><strong>{s.name}</strong></span></td>
+            <td>{(s.aliases || []).join('、') || '—'}</td>
+            <td>{s.note || '—'}</td>
+            <td>
+              {s.mentioned_in?.length > 0 ? (
+                <ul style="margin:0; padding-left:1.1rem;">
+                  {s.mentioned_in.map((m) => (
+                    <li><a class="wiki-link" href={`${base}/wiki/${m.id}`}>{m.name}</a></li>
+                  ))}
+                </ul>
+              ) : (
+                <span style="color:var(--mw-muted);">言及なし</span>
+              )}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  ) : (
+    <p style="color:var(--mw-muted);">未作成語はまだ登録されていません。</p>
+  )}
+</BaseLayout>

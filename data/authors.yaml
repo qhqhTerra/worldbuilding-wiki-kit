@@ -1,0 +1,10 @@
+# Canonical author registry (used for attribution and contributor pages)
+authors:
+  - id: user_alpha
+    display_name: アルファ
+    former_names: ["Alpha_old"]
+    role: 運営・設定統括
+  - id: user_beta
+    display_name: ベータ
+    former_names: []
+    role: 参加創作者

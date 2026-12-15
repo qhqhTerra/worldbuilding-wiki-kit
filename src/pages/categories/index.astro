@@ -1,0 +1,66 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import db from '../../generated/db.json';
+
+const base = db.base_prefix || '';
+const catMap = Object.fromEntries(db.categories.map((c) => [c.id, c]));
+
+function buildTreeItems(id, depth = 0, visited = new Set()) {
+  const cat = catMap[id];
+  if (!cat) return [];
+  const isCycleOrRepeat = visited.has(id);
+  const item = { cat, depth, isRef: isCycleOrRepeat };
+  if (isCycleOrRepeat) return [item];
+  const nextVisited = new Set(visited);
+  nextVisited.add(id);
+  const children = (cat.child_ids || []).flatMap((cid) => buildTreeItems(cid, depth + 1, nextVisited));
+  return [item, ...children];
+}
+
+const treeRows = (db.category_root_ids || []).flatMap((rid) => buildTreeItems(rid, 0, new Set()));
+---
+<BaseLayout title="カテゴリツリー" activeTab="categories">
+  <h1>カテゴリツリー</h1>
+  <p class="mw-site-sub">
+    <code>data/categories.md</code> から自動構築された分類階層（記事とカテゴリを分離管理）
+  </p>
+
+  <h2>階層一覧</h2>
+  {treeRows.length > 0 ? (
+    <ul style="list-style:none; padding-left:0;">
+      {treeRows.map((row) => (
+        <li style={`margin:0.25rem 0; padding-left:${row.depth * 1.35}rem;`}>
+          {row.depth > 0 && <span style="color:var(--mw-muted);">└ </span>}
+          <a href={`${base}/categories/${row.cat.id}`}><strong>{row.cat.name}</strong></a>
+          <span style="color:var(--mw-muted); font-size:0.84rem;">
+            {' '}（<code>{row.cat.id}</code> ／ 所属 {row.cat.entities.length}件）
+          </span>
+          {row.cat.main_entity && (
+            <span style="font-size:0.84rem;">
+              {' '}— 代表記事: <a class={row.cat.main_entity.has_article ? 'wiki-link' : 'wiki-link db-only-link'} href={`${base}/wiki/${row.cat.main_entity.id}`}>{row.cat.main_entity.name}</a>
+            </span>
+          )}
+        </li>
+      ))}
+    </ul>
+  ) : (
+    <p style="color:var(--mw-muted);">カテゴリがまだ定義されていません。</p>
+  )}
+
+  {db.uncategorized_entities?.length > 0 && (
+    <section>
+      <h2>未分類エンティティ</h2>
+      <ul>
+        {db.uncategorized_entities.map((u) => (
+          <li><a class="wiki-link" href={`${base}/wiki/${u.id}`}>{u.name}</a></li>
+        ))}
+      </ul>
+    </section>
+  )}
+
+  <div class="mw-provenance">
+    LLMにカテゴリ再編を相談する際は、自動生成された
+    <a href={`${base}/category-report.md`}>category-report.md</a>
+    と <code>data/categories.md</code> を渡してください。
+  </div>
+</BaseLayout>

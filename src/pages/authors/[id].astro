@@ -1,0 +1,50 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import db from '../../generated/db.json';
+
+export function getStaticPaths() {
+  return db.authors.map((a) => ({ params: { id: a.id }, props: { author: a } }));
+}
+
+const { author } = Astro.props;
+const base = db.base_prefix || '';
+---
+<BaseLayout title={`執筆者:${author.display_name}`} activeTab="article">
+  <h1>執筆者:{author.display_name}</h1>
+  <p class="mw-site-sub">
+    ID: <code>{author.id}</code>
+    ｜ 役割: {author.role || '—'}
+    {author.former_names?.length > 0 && <> ｜ 旧名: {author.former_names.join(', ')}</>}
+  </p>
+
+  <h2>主担当エンティティ</h2>
+  {author.authored?.length > 0 ? (
+    <ul>
+      {author.authored.map((item) => (
+        <li>
+          <a class={item.has_article ? 'wiki-link' : 'wiki-link db-only-link'} href={`${base}/wiki/${item.id}`}>
+            {item.name}
+          </a>
+          <span style="color:var(--mw-muted);">（{item.has_article ? '記事化済み' : 'DB登録のみ'}）</span>
+        </li>
+      ))}
+    </ul>
+  ) : (
+    <p style="color:var(--mw-muted);">主担当エンティティはまだありません。</p>
+  )}
+
+  <h2>追加情報・設定提案の履歴</h2>
+  {author.addenda_log?.length > 0 ? (
+    <ul>
+      {author.addenda_log.map((log) => (
+        <li style="margin-bottom:0.5rem;">
+          <strong>{log.date}</strong> — <a class="wiki-link" href={`${base}/wiki/${log.entity_id}`}>{log.entity_name}</a>
+          [{log.kind} / {log.source}]<br />
+          {log.text}
+        </li>
+      ))}
+    </ul>
+  ) : (
+    <p style="color:var(--mw-muted);">追記履歴はまだありません。</p>
+  )}
+</BaseLayout>

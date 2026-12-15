@@ -1,0 +1,20 @@
+{
+  "name": "worldbuilding-wiki-kit",
+  "type": "module",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Shared-world & worldbuilding Wiki + structured DB static site kit built on Astro and GitHub Pages.",
+  "scripts": {
+    "compile": "node scripts/compile-db.mjs",
+    "dev": "node scripts/compile-db.mjs && astro dev",
+    "build": "node scripts/compile-db.mjs && astro build",
+    "preview": "astro preview",
+    "import:mw": "node scripts/import-mw-xml.mjs"
+  },
+  "dependencies": {
+    "astro": "^5.5.0",
+    "fast-xml-parser": "^4.5.1",
+    "js-yaml": "^4.1.0",
+    "marked": "^15.0.7"
+  }
+}

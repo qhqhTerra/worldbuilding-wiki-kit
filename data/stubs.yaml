@@ -1,0 +1,6 @@
+# Registry of important terms without an entity page yet (rendered as red links)
+stubs:
+  - id: northern_trade_league
+    name: 北方通商同盟
+    aliases: ["北方同盟"]
+    note: "ヴァレリア共和国と黒瀬自由市が中心となって設立された経済協力機構（未記事化）。"

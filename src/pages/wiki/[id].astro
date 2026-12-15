@@ -1,0 +1,206 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import db from '../../generated/db.json';
+import { siteConfig } from '../../../site.config.mjs';
+
+export function getStaticPaths() {
+  return db.entities.map((e) => ({ params: { id: e.id }, props: { entity: e } }));
+}
+
+const { entity } = Astro.props;
+const base = db.base_prefix || '';
+const authorMap = Object.fromEntries(db.authors.map((a) => [a.id, a]));
+const categoryMap = Object.fromEntries(db.categories.map((c) => [c.id, c]));
+const primary = entity.primary_author ? authorMap[entity.primary_author] : null;
+const parentEntity = entity.parent_id ? db.entities.find((x) => x.id === entity.parent_id) : null;
+const entityCategories = (entity.categories || []).map((cid) => categoryMap[cid]).filter(Boolean);
+const extraInfobox = entity.extra_infobox && typeof entity.extra_infobox === 'object'
+  ? Object.entries(entity.extra_infobox)
+  : [];
+---
+<BaseLayout
+  title={entity.name}
+  activeTab="article"
+  alternateJsonPath={`/api/wiki/${entity.id}.json`}
+  description={entity.ai_summary_md || `${entity.name}（${entity.region || ''}）`}
+>
+  {parentEntity && (
+    <div style="font-size:0.82rem; color:var(--mw-muted); margin-bottom:0.25rem;">
+      &lt; <a class="wiki-link" href={`${base}/wiki/${parentEntity.id}`}>{parentEntity.name}</a>
+    </div>
+  )}
+
+  <h1>{entity.name}</h1>
+  <p class="mw-site-sub">
+    {siteConfig.siteName} より
+    ｜ {entity.has_article ? 'Wiki記事' : 'DB登録のみ（未記事化）'}
+    ｜ 正史区分: {entity.status || '未設定'}
+    {primary && (
+      <> ｜ 主執筆: <a href={`${base}/authors/${primary.id}`}>{primary.display_name}</a></>
+    )}
+    {!primary && entity.import_meta?.original_contributors?.length > 0 && (
+      <> ｜ 移行元編集者: {entity.import_meta.original_contributors.length}名（下部来歴参照）</>
+    )}
+  </p>
+
+  {/* Right-aligned MediaWiki Infobox */}
+  <table class="infobox" aria-label="基本データ">
+    <thead>
+      <tr>
+        <th colspan="2" class="infobox-title">{entity.name}</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><th>ID / 種別</th><td><code>{entity.id}</code> ({entity.type || '—'})</td></tr>
+      {entity.aliases?.length > 0 && (
+        <tr><th>別名</th><td>{entity.aliases.join('、')}</td></tr>
+      )}
+      <tr><th>地域</th><td>{entity.region || '—'}</td></tr>
+      <tr><th>時代</th><td>{entity.era || '—'}</td></tr>
+      {entity.government && <tr><th>政体</th><td>{entity.government}</td></tr>}
+      {entity.capital && <tr><th>首都</th><td>{entity.capital}</td></tr>}
+      {typeof entity.population === 'number' && (
+        <tr><th>人口</th><td>{entity.population.toLocaleString('ja-JP')}人</td></tr>
+      )}
+      {typeof entity.area_km2 === 'number' && (
+        <tr><th>面積</th><td>{entity.area_km2.toLocaleString('ja-JP')} km²</td></tr>
+      )}
+      {entity.density_per_km2 && (
+        <tr><th>人口密度</th><td>{entity.density_per_km2} 人/km²</td></tr>
+      )}
+      {extraInfobox.map(([k, v]) => (
+        <tr><th>{k}</th><td>{String(v)}</td></tr>
+      ))}
+      <tr>
+        <th>審査証跡</th>
+        <td>{entity.reviewed_by ? `${entity.reviewed_by} (${entity.reviewed_at || ''})` : '未審査'}</td>
+      </tr>
+    </tbody>
+  </table>
+
+  {/* Layer 1: AI Summary (non-canonical) */}
+  {entity.ai_summary_md && (
+    <details class="ambox" data-layer="ai-summary" data-canonical="false">
+      <summary>AI要約を表示（機械生成による案内補助・正本ではありません）</summary>
+      <p style="margin:0.45rem 0 0;">{entity.ai_summary_md}</p>
+      <div class="ambox-meta">
+        生成元: {entity.ai_summary_meta?.generated_by || 'external-llm'}
+        {entity.ai_summary_meta?.generated_at && <> ／ 生成日: {entity.ai_summary_meta.generated_at}</>}
+      </div>
+    </details>
+  )}
+
+  {/* MediaWiki-style Table of Contents */}
+  {entity.has_article && entity.toc?.length > 0 && (
+    <nav class="toc" aria-label="目次">
+      <div class="toc-title">目次</div>
+      <ol>
+        {entity.toc.map((item) => (
+          <li class={`toc-level-${item.level}`}>
+            <a href={`#${item.id}`}>{item.text}</a>
+          </li>
+        ))}
+      </ol>
+    </nav>
+  )}
+
+  {/* Layer 2: Human Canonical Body */}
+  {entity.has_article ? (
+    <article data-layer="human-body" data-canonical="true" set:html={entity.body_html} />
+  ) : (
+    <div class="ambox ambox-warn" data-layer="human-body" data-canonical="true">
+      この項目は現在<strong>データベース登録のみ（未記事化）</strong>です。右の基本データ、および下部の追加情報・他記事からの言及を参照してください。
+    </div>
+  )}
+
+  {entity.sub_articles?.length > 0 && (
+    <section class="mw-clearfix">
+      <h2>関連する詳細子記事</h2>
+      <ul>
+        {entity.sub_articles.map((sub) => (
+          <li>
+            <a class="wiki-link" href={`${base}/wiki/${sub.id}`}>{sub.name}</a>
+            {sub.section_slot && <span style="color:var(--mw-muted);">（担当領域: {sub.section_slot}）</span>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )}
+
+  {/* Layer 3: Dated & Attributed Addenda */}
+  <section class="mw-clearfix" data-layer="addenda" data-canonical="true">
+    <h2>追加情報・設定履歴</h2>
+    {entity.addenda?.length > 0 ? (
+      <ul>
+        {entity.addenda.map((a) => {
+          const auth = authorMap[a.author];
+          return (
+            <li style="margin-bottom:0.55rem;">
+              <div>
+                <strong>{a.date}</strong>（
+                {auth ? <a href={`${base}/authors/${auth.id}`}>{auth.display_name}</a> : a.author}
+                ・{a.kind}・出典: {a.source}）
+              </div>
+              <div>{a.text}</div>
+              <div style="font-size:0.78rem; color:var(--mw-muted);">
+                転記: {a.recorded_by || '—'} ／ 確認: {a.verified_by || '未確認'}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    ) : (
+      <p style="color:var(--mw-muted);">まだ追加情報はありません。</p>
+    )}
+  </section>
+
+  {/* Backlinks */}
+  <section>
+    <h2>この項目に言及しているページ</h2>
+    {entity.backlinks?.length > 0 ? (
+      <ul>
+        {entity.backlinks.map((b) => (
+          <li><a class="wiki-link" href={`${base}/wiki/${b.id}`}>{b.name}</a></li>
+        ))}
+      </ul>
+    ) : (
+      <p style="color:var(--mw-muted);">他ページからの言及はまだありません。</p>
+    )}
+  </section>
+
+  {/* MediaWiki-style Category bar at page bottom */}
+  <div class="catlinks" aria-label="カテゴリ">
+    <a href={`${base}/categories/`}>カテゴリ</a>:
+    {entityCategories.length > 0 ? (
+      <ul>
+        {entityCategories.map((c) => (
+          <li><a href={`${base}/categories/${c.id}`}>{c.name}</a></li>
+        ))}
+      </ul>
+    ) : (
+      <span style="color:var(--mw-muted);"> 未分類</span>
+    )}
+  </div>
+
+  {/* CC BY-SA 4.0 Attribution & Machine-readable links */}
+  <div class="mw-provenance">
+    <strong>権利・来歴・機械可読参照</strong>
+    {entity.import_meta && (
+      <p style="margin:0.35rem 0;">
+        元データ: <a href={entity.import_meta.source_url}>{entity.import_meta.source_wiki}</a>
+        （{entity.import_meta.retrieved_at} 取得 ／ {entity.import_meta.forked_by} がフォーク・改変）<br />
+        元編集者: {(entity.import_meta.original_contributors || []).map((c) => `${c.name}（${c.edits}回）`).join('、') || '記録なし'}<br />
+        元ライセンス: {entity.import_meta.source_license || entity.import_meta.license}
+        {' '}→ 公開ライセンス: <a href={entity.import_meta.license_url}>{entity.import_meta.license}</a>
+        {entity.import_meta.needs_license_review && (
+          <strong style="color:var(--mw-link-red);"> [ライセンス要確認]</strong>
+        )}
+      </p>
+    )}
+    <p style="margin:0.35rem 0 0;">
+      このページの構造化JSON: <a href={`${base}/api/wiki/${entity.id}.json`}>{base}/api/wiki/{entity.id}.json</a>
+      ｜ 全体JSON: <a href={`${base}/entities.json`}>{base}/entities.json</a>
+      ｜ AI索引: <a href={`${base}/llms.txt`}>{base}/llms.txt</a>
+    </p>
+  </div>
+</BaseLayout>

@@ -1,0 +1,108 @@
+---
+import '../styles/mediawiki.css';
+import db from '../generated/db.json';
+import { siteConfig } from '../../site.config.mjs';
+
+interface Props {
+  title?: string;
+  activeTab?: 'main' | 'db' | 'categories' | 'stubs' | 'article';
+  alternateJsonPath?: string;
+  description?: string;
+}
+
+const {
+  title = siteConfig.siteName,
+  activeTab = 'main',
+  alternateJsonPath,
+  description = siteConfig.siteSubtitle,
+} = Astro.props;
+
+const base = db.base_prefix || '';
+const fullTitle = title === siteConfig.siteName ? title : `${title} - ${siteConfig.siteName}`;
+---
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    {siteConfig.noindexTestMode && <meta name="robots" content="noindex, nofollow" />}
+    <meta name="description" content={description} />
+    <link rel="alternate" type="application/json" title="All Entities JSON" href={`${base}/entities.json`} />
+    {alternateJsonPath && (
+      <link rel="alternate" type="application/json" title="Page Canonical JSON" href={`${base}${alternateJsonPath}`} />
+    )}
+    <title>{fullTitle}</title>
+  </head>
+  <body>
+    <div class="mw-shell">
+      <aside class="mw-sidebar" aria-label="サイト案内">
+        <a class="mw-brand" href={`${base}/`}>
+          <div class="mw-logo-box" aria-label={siteConfig.logoAlt}>{siteConfig.logoMark}</div>
+          <div>
+            <div class="mw-brand-title">{siteConfig.siteName}</div>
+            <div class="mw-brand-sub">{siteConfig.siteSubtitle}</div>
+          </div>
+        </a>
+
+        <div class="mw-nav-groups">
+          <nav class="mw-nav-group">
+            <h2 class="mw-nav-heading">案内</h2>
+            <ul class="mw-nav-list">
+              <li><a href={`${base}/`}>メインページ</a></li>
+              <li><a href={`${base}/db/`}>DB探索ビュー</a></li>
+              <li><a href={`${base}/categories/`}>カテゴリツリー</a></li>
+              <li><a href={`${base}/stubs/`}>未作成語（赤リンク）</a></li>
+            </ul>
+          </nav>
+
+          <nav class="mw-nav-group">
+            <h2 class="mw-nav-heading">機械可読・AI向け</h2>
+            <ul class="mw-nav-list">
+              <li><a href={`${base}/llms.txt`}>llms.txt（全体索引）</a></li>
+              <li><a href={`${base}/entities.json`}>entities.json</a></li>
+              <li><a href={`${base}/category-report.md`}>カテゴリ所属レポート</a></li>
+            </ul>
+          </nav>
+
+          <nav class="mw-nav-group">
+            <h2 class="mw-nav-heading">編集・プロジェクト</h2>
+            <ul class="mw-nav-list">
+              <li><a href={siteConfig.repositoryUrl} rel="noopener noreferrer">GitHubリポジトリ</a></li>
+              <li><a href={`${siteConfig.repositoryUrl}/blob/main/guides/CONTRIBUTING_FOR_LLM.md`} rel="noopener noreferrer">LLM・編集者向け規範</a></li>
+              <li><a href={`${siteConfig.repositoryUrl}/blob/main/LICENSE-CONTENT.md`} rel="noopener noreferrer">権利・ライセンス方針</a></li>
+            </ul>
+          </nav>
+        </div>
+      </aside>
+
+      <div class="mw-main-col">
+        <header class="mw-topbar">
+          <ul class="mw-tabs">
+            <li><a class={activeTab === 'main' ? 'active' : ''} href={`${base}/`}>メインページ</a></li>
+            <li><a class={activeTab === 'db' ? 'active' : ''} href={`${base}/db/`}>DB探索</a></li>
+            <li><a class={activeTab === 'categories' ? 'active' : ''} href={`${base}/categories/`}>カテゴリ</a></li>
+            <li><a class={activeTab === 'stubs' ? 'active' : ''} href={`${base}/stubs/`}>未作成語</a></li>
+          </ul>
+          <div class="mw-topbar-note">
+            {siteConfig.noindexTestMode ? 'テスト公開モード (noindex)' : '公開モード'}
+          </div>
+        </header>
+
+        <main class="mw-content">
+          <slot />
+        </main>
+
+        <footer class="mw-footer">
+          <p>
+            創作本文および設定データ（<code>data/</code>）は特記なき限り
+            <a href={siteConfig.contentLicenseUrl}>{siteConfig.contentLicenseName}</a> の下で公開されています。
+            機械生成によるAI要約は案内補助（非正本）であり、人間の創作本文とは分離されています。
+          </p>
+          <p>
+            Powered by Astro + Static DB Compiler ({siteConfig.siteName})
+          </p>
+        </footer>
+      </div>
+    </div>
+  </body>
+</html>

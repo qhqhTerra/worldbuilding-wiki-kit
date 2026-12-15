@@ -1,0 +1,20 @@
+id: valeria_history
+type: history
+name: ヴァレリアの歴史
+aliases: ["ヴァレリア史"]
+parent_id: valeria
+section_slot: history
+link_mode: auto
+status: 正史確定
+
+categories:
+  - cat_valeria_history
+  - histories
+
+region: 北部大陸
+era: 近現代
+primary_author: user_alpha
+reviewed_by: user_alpha
+reviewed_at: "2026-12-15"
+
+addenda: []
