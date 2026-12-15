@@ -7,6 +7,11 @@
  * 2. Contributor edit counts (anonymous判定は XML の <ip> 要素のみ) & CC BY-SA 4.0 attribution metadata
  * 3. Writes the CC citation entry + quoted_body snapshot at the bottom of meta.yaml's edit_history
  *
+ * Entity ID policy (stable across re-imports & Japanese titles):
+ * 1. Explicit entry in --id-map (matched by page title or MediaWiki page <id>)
+ * 2. <prefix>_<page_id> (where prefix is --interwiki, ASCII slug of --source-wiki, or "mw")
+ * 3. Fallback ASCII slug / imported_NNN only when XML lacks <page><id>
+ *
  * Safety guardrails:
  * - Pre-checks ALL target entity folders before writing; aborts with collision list unless --force is passed.
  * - Requires --forked-by explicitly (no dummy default).
@@ -19,6 +24,7 @@ import { XMLParser } from 'fast-xml-parser';
 
 const REDIRECT_RE = /^\s*#(REDIRECT|転送)\s*\[\[/i;
 const LICENSE_ALERT_RE = /(転載不可|無断転載|All Rights Reserved|CC BY-NC|非商用|独自ライセンス)/i;
+const VALID_ID_RE = /^[a-zA-Z0-9_-]+$/;
 
 function parseArgs(argv) {
   const args = {
@@ -30,6 +36,7 @@ function parseArgs(argv) {
     licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
     forkedBy: '',
     outDir: path.join('data', 'entities'),
+    idMapPath: '',
     force: false,
   };
 
@@ -42,6 +49,7 @@ function parseArgs(argv) {
     else if (a === '--license-url') args.licenseUrl = argv[++i] || args.licenseUrl;
     else if (a === '--forked-by') args.forkedBy = argv[++i] || '';
     else if (a === '--out-dir') args.outDir = argv[++i] || args.outDir;
+    else if (a === '--id-map') args.idMapPath = argv[++i] || '';
     else if (a === '--force') args.force = true;
     else if (!a.startsWith('--') && !args.xmlPath) args.xmlPath = a;
   }
@@ -53,28 +61,74 @@ function asArray(val) {
   return Array.isArray(val) ? val : [val];
 }
 
-function slugify(title, idx) {
-  const ascii = title.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').toLowerCase();
+function asciiSlug(str) {
+  return String(str || '')
+    .replace(/[^a-zA-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .toLowerCase();
+}
+
+function slugifyFallback(title, idx) {
+  const ascii = asciiSlug(title);
   return ascii || `imported_${String(idx).padStart(3, '0')}`;
 }
 
 function extractTextValue(node) {
-  if (typeof node === 'string') return node;
-  if (node && typeof node === 'object' && typeof node['#text'] === 'string') return node['#text'];
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (node && typeof node === 'object' && node['#text'] !== undefined) return String(node['#text']);
   return '';
+}
+
+function loadIdMap(idMapPath) {
+  const map = new Map();
+  if (!idMapPath) return map;
+  const raw = fs.readFileSync(idMapPath, 'utf-8').replace(/^\uFEFF/, '');
+  let parsed;
+  try {
+    parsed = yaml.load(raw, { filename: idMapPath });
+  } catch (err) {
+    console.error(`Error: Failed to parse --id-map file "${idMapPath}": ${err.message}`);
+    process.exit(1);
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    console.error(`Error: --id-map file "${idMapPath}" must be a YAML/JSON key-value mapping (title or page_id -> entity_id).`);
+    process.exit(1);
+  }
+  for (const [k, v] of Object.entries(parsed)) {
+    const val = String(v || '').trim();
+    if (!VALID_ID_RE.test(val)) {
+      console.error(`Error: Invalid entity id "${val}" for key "${k}" in --id-map "${idMapPath}" (must match ${VALID_ID_RE}).`);
+      process.exit(1);
+    }
+    map.set(String(k).trim(), val);
+  }
+  return map;
+}
+
+function resolveEntityId({ title, pageId, prefix, idMap, index }) {
+  if (idMap.has(title)) return idMap.get(title);
+  if (pageId && idMap.has(pageId)) return idMap.get(pageId);
+  if (pageId) {
+    const safePageId = pageId.replace(/[^a-zA-Z0-9_-]+/g, '');
+    if (safePageId) return `${prefix}_${safePageId}`;
+  }
+  return slugifyFallback(title, index + 1);
 }
 
 function main() {
   const args = parseArgs(process.argv.slice(2));
   if (!args.xmlPath || !args.forkedBy || (!args.interwiki && (!args.sourceWiki || !args.baseUrl))) {
     console.error(
-      'Usage: node scripts/import-mw-xml.mjs <export.xml> --forked-by <editor_id> [--interwiki prefix | --source-wiki "OldWiki" --base-url "https://example.org/wiki/"] [--source-license "CC BY-SA 4.0"] [--out-dir data/entities] [--force]'
+      'Usage: node scripts/import-mw-xml.mjs <export.xml> --forked-by <editor_id> [--interwiki prefix | --source-wiki "OldWiki" --base-url "https://example.org/wiki/"] [--source-license "CC BY-SA 4.0"] [--id-map map.yaml] [--out-dir data/entities] [--force]'
     );
     if (!args.forkedBy) {
       console.error('Error: --forked-by is required (e.g., --forked-by hogehoge).');
     }
     process.exit(1);
   }
+
+  const idMap = loadIdMap(args.idMapPath);
+  const idPrefix = asciiSlug(args.interwiki) || asciiSlug(args.sourceWiki) || 'mw';
 
   const xmlText = fs.readFileSync(args.xmlPath, 'utf-8').replace(/^\uFEFF/, '');
   const parser = new XMLParser({
@@ -97,6 +151,7 @@ function main() {
     const title = String(page?.title ?? '').trim();
     if (!title) return;
 
+    const pageId = extractTextValue(page?.id).trim();
     const revisions = asArray(page?.revision);
     if (revisions.length === 0) return;
 
@@ -140,9 +195,12 @@ function main() {
       contribList.push({ name: '匿名編集者', edits: anonEdits });
     }
 
-    let entityId = slugify(title, index + 1);
+    const baseId = resolveEntityId({ title, pageId, prefix: idPrefix, idMap, index });
+    let entityId = baseId;
+    let suffix = 2;
     while (usedIds.has(entityId)) {
-      entityId = `${entityId}_${index + 1}`;
+      entityId = `${baseId}_${suffix}`;
+      suffix += 1;
     }
     usedIds.add(entityId);
 
@@ -161,6 +219,7 @@ function main() {
       ...(args.interwiki ? { interwiki: args.interwiki } : {}),
       ...(args.sourceWiki ? { source_wiki: args.sourceWiki } : {}),
       source_title: title,
+      ...(pageId ? { source_page_id: pageId } : {}),
       ...(directUrl ? { source_url: directUrl } : {}),
       ...(latestRevId ? { source_revision_id: latestRevId } : {}),
       ...(latestTimestamp ? { source_revision_timestamp: latestTimestamp } : {}),

@@ -8,13 +8,17 @@
     "compile": "node scripts/compile-db.mjs",
     "dev": "node scripts/compile-db.mjs && astro dev",
     "build": "node scripts/compile-db.mjs && astro build",
+    "test": "node tests/regression.test.mjs",
     "preview": "astro preview",
     "import:mw": "node scripts/import-mw-xml.mjs"
   },
   "dependencies": {
+    "@astrojs/rss": "^4.0.20",
+    "@astrojs/sitemap": "^3.7.8",
     "astro": "^5.5.0",
     "fast-xml-parser": "^4.5.1",
     "js-yaml": "^4.1.0",
-    "marked": "^15.0.7"
+    "marked": "^15.0.7",
+    "sanitize-html": "^2.18.2"
   }
 }

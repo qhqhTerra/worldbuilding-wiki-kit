@@ -1,0 +1,57 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import db from '../../generated/db.json';
+import { siteConfig } from '../../../site.config.mjs';
+import { getNormalizedSiteConfig } from '../../../scripts/site-paths.mjs';
+
+export function getStaticPaths() {
+  const config = getNormalizedSiteConfig(siteConfig);
+  if (!config.pages.openIssues) return [];
+  return [{ params: { slug: undefined } }];
+}
+
+const base = db.base_prefix || '';
+const openIssues = Array.isArray(db.open_issues) ? db.open_issues : [];
+---
+<BaseLayout title="要検討事項一覧" activeTab="open-issues">
+  <h1>要検討事項一覧</h1>
+  <p class="mw-site-sub">公開済み本文中の <code>[要検討]</code> / <code>[未判定]</code> タグを横断集計した一覧（全 {openIssues.length}件）</p>
+
+  <div class="ambox">
+    この一覧は公開済み記事・整理シートに記された未決メモを集計したものです。各項目が自由に編集可能な募集案件とは限らないため、変更前にコミュニティの方針を確認してください。
+  </div>
+
+  {openIssues.length > 0 ? (
+    <table class="wikitable">
+      <thead>
+        <tr>
+          <th>記事名</th>
+          <th>地域</th>
+          <th>区分</th>
+          <th>内容</th>
+          <th>該当箇所</th>
+        </tr>
+      </thead>
+      <tbody>
+        {openIssues.map((item) => (
+          <tr>
+            <td>
+              <a class="wiki-link" href={`${base}/wiki/${item.entity_id}`}><strong>{item.entity_name}</strong></a>
+              <div style="font-size:0.76rem; color:var(--mw-muted);">
+                {item.body_kind === 'article' ? 'Wiki記事' : 'DB整理シート'}
+              </div>
+            </td>
+            <td>{item.region || '—'}</td>
+            <td><code>{item.kind}</code></td>
+            <td>{item.detail}</td>
+            <td>
+              <a href={`${base}/wiki/${item.entity_id}#${item.anchor_id}`}>該当箇所へ →</a>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  ) : (
+    <p style="color:var(--mw-muted);">現在、<code>[要検討]</code> / <code>[未判定]</code> タグは検出されていません。</p>
+  )}
+</BaseLayout>

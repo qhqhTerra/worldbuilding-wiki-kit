@@ -2,12 +2,14 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import db from '../../generated/db.json';
 import { siteConfig } from '../../../site.config.mjs';
+import { getNormalizedSiteConfig } from '../../../scripts/site-paths.mjs';
 
 export function getStaticPaths() {
   return db.entities.map((e) => ({ params: { id: e.id }, props: { entity: e } }));
 }
 
 const { entity } = Astro.props;
+const config = getNormalizedSiteConfig(siteConfig);
 const base = db.base_prefix || '';
 
 // Build author lookup across id / display_name / match_keys
@@ -39,8 +41,17 @@ const extraInfobox = entity.extra_infobox && typeof entity.extra_infobox === 'ob
   ? Object.entries(entity.extra_infobox)
   : [];
 
+const showEmptyFields = Boolean(config.article.showEmptyFields);
+const backlinkMode = config.article.backlinkMode || 'separate';
+const bodyBacklinks = Array.isArray(entity.body_backlinks) ? entity.body_backlinks : entity.backlinks || [];
+const bodyBacklinkIds = new Set(bodyBacklinks.map((b) => b.id));
+const addendaMentionsOnly = (Array.isArray(entity.addenda_mentions) ? entity.addenda_mentions : []).filter(
+  (m) => !bodyBacklinkIds.has(m.id)
+);
+const combinedBacklinks = Array.isArray(entity.backlinks) ? entity.backlinks : [];
+
 function formatInfoboxValue(val) {
-  if (val === null || val === undefined) return '—';
+  if (val === null || val === undefined || val === '') return '未設定';
   if (Array.isArray(val)) {
     return val.map((item) => formatInfoboxValue(item)).join('、');
   }
@@ -68,6 +79,11 @@ const bodyKindLabel =
     : entity.body_kind === 'factsheet'
       ? 'DB整理シート（未記事化）'
       : 'DB登録のみ（未記事化）';
+
+const repoBranch = config.repositoryBranch || 'main';
+const repoHistoryUrl = config.repositoryUrl
+  ? `${config.repositoryUrl}/commits/${repoBranch}/data/entities/${entity.folder_name}`
+  : '';
 ---
 <BaseLayout
   title={entity.name}
@@ -86,10 +102,11 @@ const bodyKindLabel =
     {entity.name}
   </h1>
   <p class="mw-site-sub">
-    {siteConfig.siteName} より
+    {config.siteName} より
     ｜ {bodyKindLabel}
     ｜ 正史区分: {entity.status || entity.canon_level}
     {entity.activity_status && <> ｜ 稼働: {entity.activity_status}</>}
+    {entity.last_major_edit && <> ｜ 最終主要編集日: {entity.last_major_edit}</>}
     {primary && (
       <>
         {' '}｜ 主担当:{' '}
@@ -114,35 +131,47 @@ const bodyKindLabel =
         <td>
           <code>{entity.id}</code>
           {entity.code && <> / <strong>{entity.code}</strong></>}
-          {' '}({entity.type || '—'})
+          {' '}({entity.type || '未設定'})
         </td>
       </tr>
-      {entity.aliases?.length > 0 && (
-        <tr><th>別名・略称</th><td>{entity.aliases.join('、')}</td></tr>
+      {(entity.aliases?.length > 0 || showEmptyFields) && (
+        <tr><th>別名・略称</th><td>{entity.aliases?.length > 0 ? entity.aliases.join('、') : '未設定'}</td></tr>
       )}
-      <tr><th>地域</th><td>{entity.region || '—'}</td></tr>
-      <tr><th>時代</th><td>{entity.era || '—'}</td></tr>
-      {entity.government && <tr><th>政体</th><td>{entity.government}</td></tr>}
-      {entity.capital && <tr><th>首都</th><td>{entity.capital}</td></tr>}
-      {typeof entity.population === 'number' && (
-        <tr><th>人口</th><td>{entity.population.toLocaleString('ja-JP')}人</td></tr>
+      {(entity.region || showEmptyFields) && (
+        <tr><th>地域</th><td>{entity.region || '未設定'}</td></tr>
       )}
-      {typeof entity.area_km2 === 'number' && (
-        <tr><th>面積</th><td>{entity.area_km2.toLocaleString('ja-JP')} km²</td></tr>
+      {(entity.era || showEmptyFields) && (
+        <tr><th>時代</th><td>{entity.era || '未設定'}</td></tr>
+      )}
+      {(entity.government || showEmptyFields) && (
+        <tr><th>政体</th><td>{entity.government || '未設定'}</td></tr>
+      )}
+      {(entity.capital || showEmptyFields) && (
+        <tr><th>首都</th><td>{entity.capital || '未設定'}</td></tr>
+      )}
+      {(typeof entity.population === 'number' || showEmptyFields) && (
+        <tr><th>人口</th><td>{typeof entity.population === 'number' ? `${entity.population.toLocaleString('ja-JP')}人` : '未設定'}</td></tr>
+      )}
+      {(typeof entity.area_km2 === 'number' || showEmptyFields) && (
+        <tr><th>面積</th><td>{typeof entity.area_km2 === 'number' ? `${entity.area_km2.toLocaleString('ja-JP')} km²` : '未設定'}</td></tr>
       )}
       {entity.density_per_km2 && (
         <tr><th>人口密度</th><td>{entity.density_per_km2} 人/km²</td></tr>
       )}
-      {extraInfobox.map(([k, v]) => (
-        <tr><th>{k}</th><td>{formatInfoboxValue(v)}</td></tr>
-      ))}
-      {entity.activity_status && (
-        <tr><th>稼働状態</th><td>{entity.activity_status}</td></tr>
+      {extraInfobox.map(([k, v]) => {
+        const isEmpty = v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0);
+        if (isEmpty && !showEmptyFields) return null;
+        return <tr><th>{k}</th><td>{formatInfoboxValue(v)}</td></tr>;
+      })}
+      {(entity.activity_status || showEmptyFields) && (
+        <tr><th>稼働状態</th><td>{entity.activity_status || '未設定'}</td></tr>
       )}
-      <tr>
-        <th>審査証跡</th>
-        <td>{entity.reviewed_by ? `${entity.reviewed_by} (${entity.reviewed_at || ''})` : '未審査'}</td>
-      </tr>
+      {(entity.reviewed_by || showEmptyFields) && (
+        <tr>
+          <th>審査証跡</th>
+          <td>{entity.reviewed_by ? `${entity.reviewed_by} (${entity.reviewed_at || ''})` : '未審査'}</td>
+        </tr>
+      )}
     </tbody>
   </table>
 
@@ -243,12 +272,12 @@ const bodyKindLabel =
           );
         })}
       </ol>
-      {siteConfig.rawLogGuideText && (
+      {config.rawLogGuideText && (
         <p style="margin:0.6rem 0 0; font-size:0.8rem; color:var(--mw-muted);">
-          {siteConfig.rawLogGuideText}
-          {siteConfig.rawLogGuideUrl && (
+          {config.rawLogGuideText}
+          {config.rawLogGuideUrl && (
             <>
-              {' '}（<a href={siteConfig.rawLogGuideUrl} rel="noopener noreferrer">アーカイブ案内 ↗</a>）
+              {' '}（<a href={config.rawLogGuideUrl} rel="noopener noreferrer">アーカイブ案内 ↗</a>）
             </>
           )}
         </p>
@@ -318,27 +347,71 @@ const bodyKindLabel =
     </section>
   )}
 
-  {/* Backlinks */}
-  <section>
+  {/* Backlinks (configurable: body / separate / combined) */}
+  <section data-backlink-mode={backlinkMode}>
     <h2>この項目に言及しているページ</h2>
-    {entity.backlinks?.length > 0 ? (
-      <ul>
-        {entity.backlinks.map((b) => (
-          <li><a class="wiki-link" href={`${base}/wiki/${b.id}`}>{b.name}</a></li>
-        ))}
-      </ul>
+    {backlinkMode === 'combined' ? (
+      combinedBacklinks.length > 0 ? (
+        <ul>
+          {combinedBacklinks.map((b) => (
+            <li><a class="wiki-link" href={`${base}/wiki/${b.id}`}>{b.name}</a></li>
+          ))}
+        </ul>
+      ) : (
+        <p style="color:var(--mw-muted);">他ページからの言及はまだありません。</p>
+      )
+    ) : backlinkMode === 'body' ? (
+      bodyBacklinks.length > 0 ? (
+        <ul>
+          {bodyBacklinks.map((b) => (
+            <li><a class="wiki-link" href={`${base}/wiki/${b.id}`}>{b.name}</a></li>
+          ))}
+        </ul>
+      ) : (
+        <p style="color:var(--mw-muted);">他ページ本文からの言及はまだありません。</p>
+      )
     ) : (
-      <p style="color:var(--mw-muted);">他ページからの言及はまだありません。</p>
+      <>
+        {bodyBacklinks.length > 0 ? (
+          <ul>
+            {bodyBacklinks.map((b) => (
+              <li><a class="wiki-link" href={`${base}/wiki/${b.id}`}>{b.name}</a></li>
+            ))}
+          </ul>
+        ) : (
+          <p style="color:var(--mw-muted);">他ページ本文からの言及はまだありません。</p>
+        )}
+        {addendaMentionsOnly.length > 0 && (
+          <details class="mw-db-drawer mw-addenda-backlinks">
+            <summary>追記・補足資料からの言及（{addendaMentionsOnly.length}件）</summary>
+            <ul style="margin-top:0.45rem;">
+              {addendaMentionsOnly.map((b) => (
+                <li><a class="wiki-link" href={`${base}/wiki/${b.id}`}>{b.name}</a></li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </>
     )}
   </section>
 
   {/* MediaWiki-style Category bar at page bottom */}
   <div class="catlinks" aria-label="カテゴリ">
-    <a href={`${base}/categories/`}>{siteConfig.labels?.categoryNamespace || 'カテゴリ'}</a>:
+    {config.pages.categories ? (
+      <a href={`${base}/categories/`}>{config.labels.categoryNamespace}</a>
+    ) : (
+      <span>{config.labels.categoryNamespace}</span>
+    )}:
     {entityCategories.length > 0 ? (
       <ul>
         {entityCategories.map((c) => (
-          <li><a href={`${base}/categories/${c.id}`}>{c.name}</a></li>
+          <li>
+            {config.pages.categories ? (
+              <a href={`${base}/categories/${c.id}`}>{c.name}</a>
+            ) : (
+              <span>{c.name}</span>
+            )}
+          </li>
         ))}
       </ul>
     ) : (
@@ -376,6 +449,7 @@ const bodyKindLabel =
               <li style="margin-bottom:0.5rem;">
                 <div>
                   <strong>{h.date}</strong>
+                  {h.kind === 'create' && <span class="mw-rc-new" style="margin-left:0.35rem;">新</span>}
                   {h.kind === 'import' && <span style="margin-left:0.35rem; font-weight:700; color:var(--mw-ink);">[引用・履歴継承]</span>}
                   {' '}— {ed?.href ? <a href={ed.href}>{ed.label}</a> : (ed?.label || '—')}: {h.summary}
                 </div>
@@ -447,15 +521,14 @@ const bodyKindLabel =
       </p>
     )}
 
-    <p style="margin:0.35rem 0 0;">
-      GitHub上の全変更履歴（差分）:{' '}
-      <a
-        href={`${siteConfig.repositoryUrl}/commits/main/data/entities/${entity.folder_name}/${entity.has_article ? 'body.md' : 'meta.yaml'}`}
-        rel="noopener noreferrer"
-      >
-        commits/main/data/entities/{entity.folder_name}/{entity.has_article ? 'body.md' : 'meta.yaml'} ↗
-      </a>
-    </p>
+    {repoHistoryUrl && (
+      <p style="margin:0.35rem 0 0;">
+        GitHub上の全変更履歴（フォルダ単位・差分）:{' '}
+        <a href={repoHistoryUrl} rel="noopener noreferrer">
+          commits/{repoBranch}/data/entities/{entity.folder_name} ↗
+        </a>
+      </p>
+    )}
 
     <p style="margin:0.35rem 0 0;">
       このページの構造化JSON: <a href={`${base}/api/wiki/${entity.id}.json`}>{base}/api/wiki/{entity.id}.json</a>

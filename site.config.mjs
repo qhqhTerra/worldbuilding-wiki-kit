@@ -1,5 +1,6 @@
 /**
  * サイト共通のカスタマイズ設定（ここだけ書き換えればプロジェクト固有の顔・運用方針にできます）
+ * ※ すべての新規項目には既定値があるため、変更したい項目だけ記述しても動作します。
  */
 export const siteConfig = {
   // 左上およびタイトルバーに表示される名称
@@ -10,18 +11,23 @@ export const siteConfig = {
   logoMark: 'W',
   logoAlt: 'Worldbuilding Wiki Kit Logo',
 
-  // テスト公開中は true（noindex, nofollow を出力）。本番公開時に false へ変更
+  // テスト公開中は true（noindex, nofollow および robots.txt Disallow: / を出力し、サイトマップは生成しません）。
+  // 本番公開時に false へ変更してください。
   noindexTestMode: true,
 
-  // 公開サイトURLのフォールバック（GitHub Actions上では環境変数から自動算出されます）
+  // 独自ドメインや公開ベースパスを明示上書きしたい場合に指定します。
+  // 未指定（siteUrl: '', basePath: null）の場合は GitHub Actions 環境変数または fallbackSiteOrigin から自動算出されます。
+  siteUrl: '',     // 例: 'https://wiki.example.org'
+  basePath: null,  // 例: ''（ルート公開）または '/my-wiki'。null の場合は自動算出
   fallbackSiteOrigin: 'https://qhqhterra.github.io',
 
   // ライセンス表示
   contentLicenseName: 'CC BY-SA 4.0',
   contentLicenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
 
-  // リポジトリURL（サイドバー・GitHub変更履歴リンクに使用）
+  // リポジトリURLおよび既定ブランチ（サイドバー・GitHub変更履歴リンクに使用）
   repositoryUrl: 'https://github.com/qhqhTerra/worldbuilding-wiki-kit',
+  repositoryBranch: 'main',
 
   // 名前空間の表示ラベル（URLパスは英数字固定のまま、画面上の呼称を一律変更可能）
   labels: {
@@ -34,6 +40,49 @@ export const siteConfig = {
   // - 'with_profile_only': data/profiles/<id>.md がある人、または public_profile: true の人だけ生成
   // - 'all': data/authors.yaml に載っている全員分のページを生成
   profileMode: 'with_profile_only',
+
+  // 各種一覧ページの生成・有効化方針（false にすると HTML 生成自体を停止し、関連リンクも自動調整します）
+  // ※ 公開リポジトリ上ではソース自体は閲覧できるため、非公開・アクセス制限の代わりにはなりません。
+  pages: {
+    database: true,
+    categories: true,
+    stubs: true,
+    openIssues: false, // [要検討]・[未判定] 一覧ページ（既定オフ。ビルドログ・Actions Step Summary には常時出力）
+    recent: true,      // 最近の更新（/recent/）
+    rss: true,         // 更新フィード（/rss.xml）
+  },
+
+  // トップページの統計表示設定
+  homepage: {
+    showStatistics: true,
+    // 使用可能: 'entities' | 'articles' | 'factsheets' | 'db_only' | 'categories' | 'stubs' | 'authors' | 'open_issues'
+    statistics: ['articles', 'factsheets', 'entities', 'categories', 'stubs', 'authors'],
+  },
+
+  // DB探索ビュー（/db/）の初期表示設定
+  database: {
+    // 'article_priority'（完成品Wiki記事優先） | 'name'（名称順） | 'type'（種別順）
+    defaultSort: 'article_priority',
+    // 表示するフィルタの種類と順番
+    // 使用可能: 'body_kind' | 'type' | 'region' | 'era' | 'activity_status' | 'canon_level'
+    filters: ['body_kind', 'type', 'region', 'era', 'activity_status', 'canon_level'],
+  },
+
+  // 記事ページの表示設定
+  article: {
+    // 逆リンクの表示方式: 'body'（本文由来のみ） | 'separate'（本文と追記を分離表示） | 'combined'（統合表示）
+    backlinkMode: 'separate',
+    // Infobox の未入力項目を「未設定」として表示するか（false の場合は空欄行を非表示）
+    showEmptyFields: false,
+  },
+
+  // 「最近の更新」（/recent/）の表示・収録件数設定
+  // 注意: maxItems に仕様上の上限は設けていませんが、10000 のような極端に大きな値を指定すると
+  // /recent/ の静的 HTML が肥大化します。それ以前の変更履歴はページ冒頭の GitHub 履歴リンクを参照してください。
+  recentChanges: {
+    defaultLimit: 20,
+    maxItems: 500,
+  },
 
   // 参加者向けの一次生ログ照合案内（不要なら空文字 ''）
   rawLogGuideText: '',

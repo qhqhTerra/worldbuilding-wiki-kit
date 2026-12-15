@@ -1,20 +1,15 @@
 import { defineConfig } from 'astro/config';
+import sitemap from '@astrojs/sitemap';
 import { siteConfig } from './site.config.mjs';
+import { getNormalizedSiteConfig, resolveSitePaths } from './scripts/site-paths.mjs';
 
-const repoFull = process.env.GITHUB_REPOSITORY || '';
-const [owner = '', repo = ''] = repoFull.split('/');
-const isUserOrOrgSite =
-  Boolean(repo && owner) && repo.toLowerCase() === `${owner.toLowerCase()}.github.io`;
-const base =
-  process.env.GITHUB_ACTIONS && repo && !isUserOrOrgSite ? `/${repo}` : '/';
-const site =
-  process.env.GITHUB_ACTIONS && owner
-    ? `https://${owner.toLowerCase()}.github.io`
-    : siteConfig.fallbackSiteOrigin;
+const config = getNormalizedSiteConfig(siteConfig);
+const { siteOrigin, astroBase } = resolveSitePaths(config);
 
 export default defineConfig({
   output: 'static',
-  site,
-  base,
+  site: siteOrigin,
+  base: astroBase,
   trailingSlash: 'ignore',
+  integrations: config.noindexTestMode ? [] : [sitemap()],
 });

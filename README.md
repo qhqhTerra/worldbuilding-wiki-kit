@@ -25,9 +25,10 @@ Discord などを一次情報・議論の拠点としつつ、公開側を **Git
 | **DB整理シート（未記事化・箇条書き段階）** ＋ 旧設定/未確定節の自動リンク抑止 ＋ `[要検討]` タグ | [`/wiki/betaland/`](https://qhqhterra.github.io/worldbuilding-wiki-kit/wiki/betaland/)（ベータランド王国） |
 | **DB登録のみ（`meta.yaml` のみ・本文未執筆）** ＋ 誰の何日の追記（`addenda`） | [`/wiki/gamma_city/`](https://qhqhterra.github.io/worldbuilding-wiki-kit/wiki/gamma_city/)（ガンマ自由市） |
 | **親子記事の自動集約（大陸 → 山脈・大河・平原）** | [`/wiki/alpha_continent/`](https://qhqhterra.github.io/worldbuilding-wiki-kit/wiki/alpha_continent/)（アルファ大陸） |
-| **DB探索ビュー（種別・地域・状態フィルタ＆検索・ソート）** | [`/db/`](https://qhqhterra.github.io/worldbuilding-wiki-kit/db/) |
+| **DB探索ビュー（URLクエリ復元・種別/地域/時代/稼働状態/正史区分フィルタ）** | [`/db/`](https://qhqhterra.github.io/worldbuilding-wiki-kit/db/) / [`/db/?type=country`](https://qhqhterra.github.io/worldbuilding-wiki-kit/db/?type=country) |
 | **1ファイル中央管理カテゴリツリー（記事とカテゴリの分離・複数親DAG）** | [`/categories/`](https://qhqhterra.github.io/worldbuilding-wiki-kit/categories/) |
 | **未作成語（赤リンククリックで該当行へジャンプ＆強調）** | [`/stubs/`](https://qhqhterra.github.io/worldbuilding-wiki-kit/stubs/) |
+| **最近の更新（初期20件・件数/期間切替・RSSフィード）** | [`/recent/`](https://qhqhterra.github.io/worldbuilding-wiki-kit/recent/) / [`/rss.xml`](https://qhqhterra.github.io/worldbuilding-wiki-kit/rss.xml) |
 | **人物ページ（自己記事提出者のみ生成／未提出者はクレジット文字のみ）** | [`/authors/hogehoge/`](https://qhqhterra.github.io/worldbuilding-wiki-kit/authors/hogehoge/)（`執筆者:ほげほげ`） |
 | **AIエージェント・機械可読データ層** | [`/llms.txt`](https://qhqhterra.github.io/worldbuilding-wiki-kit/llms.txt) / [`/entities.json`](https://qhqhterra.github.io/worldbuilding-wiki-kit/entities.json) / [`/api/wiki/alphania.json`](https://qhqhterra.github.io/worldbuilding-wiki-kit/api/wiki/alphania.json) |
 
@@ -36,7 +37,8 @@ Discord などを一次情報・議論の拠点としつつ、公開側を **Git
 ## 設計思想（このキットの約束ごと）
 
 - **薄く・決定論的・Node.js一本化**: システム内にLLMのAPI呼び出しを組み込みません。ビルドは100%オフライン・再現可能に動作します。
-- **表の見た目はMediaWiki（Wikipedia）の基本ビジュアル**: 白基調・左サイドバー・右寄せInfobox・自動目次・下部カテゴリ枠。左上のロゴ・サイト名・名前空間ラベル（`執筆者` / `参加者` / `利用者` 等）は `site.config.mjs` の1箇所で変更できます。
+- **表の見た目はMediaWiki（Wikipedia）の基本ビジュアル**: 白基調・左サイドバー・右寄せInfobox・自動目次・下部カテゴリ枠。左上のロゴ・サイト名・名前空間ラベル・表示設定は `site.config.mjs`、サイドバー構成は任意の `data/navigation.yaml` で変更できます。
+- **許可リスト方式の安全な HTML 処理**: Markdown 基本表現に加え、ルビ（`<ruby>`）・折りたたみ（`<details>`）・セル結合表（`<table class="wikitable">`）等を許可し、スクリプトや任意スタイル・外部画像等はビルド時に無害化・警告します（規約：`guides/SCHEMA.md`）。
 - **編集者各自の最新LLMに自然言語の規範で任せる**: `guides/` 配下に作業規範とデータ仕様早見表（`guides/SCHEMA.md`）を同梱しています。リポジトリ全体を編集者手元のLLMへ読ませれば、投稿や変換を案内できます。
 - **優先序列のあるデータ構造**:
   1. **完成品Wiki記事（`body.md` / `body_kind: article`）**: 没案・未確定メモを弾いた人間執筆の正本（最優先表示）。
@@ -50,7 +52,7 @@ Discord などを一次情報・議論の拠点としつつ、公開側を **Git
 
 ## 自分の世界へ作り変える最短3ステップ
 
-1. **`site.config.mjs` を編集**: サイト名・左上ロゴ・`labels.authorNamespace`・`profileMode`・`repositoryUrl`・（本番公開時は）`noindexTestMode: false` を設定します。
+1. **`site.config.mjs` を編集**: サイト名・左上ロゴ・`labels.authorNamespace`・`pages`（一覧ページの有効／無効）・`profileMode`・`repositoryUrl`・（独自ドメイン時は `siteUrl` / `basePath`）・（本番公開時は `noindexTestMode: false`）を設定します。サイドバーを変えたい場合は `data/navigation.yaml` を置きます。
 2. **`data/` を自分の世界へ差し替え**: `data/entities/`, `data/categories.md`, `data/stubs.yaml`, `data/authors.yaml`, `data/profiles/`, `data/interwiki.yaml` を入れ替えます（全フィールド定義は [`guides/SCHEMA.md`](./guides/SCHEMA.md) を参照）。
 3. **GitHub Pages を有効化**: リポジトリの **Settings → Pages → Build and deployment → Source** を **`GitHub Actions`** に切り替えると、`main` ブランチへの反映ごとに自動ビルド＆公開されます。
 
@@ -60,16 +62,18 @@ Discord などを一次情報・議論の拠点としつつ、公開側を **Git
 
 | パス | 役割 | 誰が触るか |
 | :--- | :--- | :--- |
-| `site.config.mjs` | サイト名・ロゴ・名前空間ラベル・`profileMode`・`noindex` 等の共通設定 | 管理者（立ち上げ時） |
+| `site.config.mjs` | サイト名・ロゴ・URL上書き・表示設定・`pages`・`noindex` 等の共通設定 | 管理者（立ち上げ時） |
 | `data/entities/<id>/` | 各エンティティ（`meta.yaml` ＋ 任意の `body.md` / `ai_summary.md`） | 編集者（`body.md` は人間正本） |
 | `data/categories.md` | カテゴリツリー定義（1ファイル中央管理・複数親DAG対応） | 運営・編集者（＋各自のLLM） |
 | `data/stubs.yaml` | 未作成の重要固有名詞台帳（赤リンク先：`/stubs/#<id>`） | 運営・編集者 |
+| `data/navigation.yaml` | 任意：サイドバーの項目・グループ・外部リンク定義（未配置時は標準フォールバック） | 管理者（任意） |
 | `data/authors.yaml` | 人物ID・呼称の対照表（未登録クレジット文字列でもビルド可） | 運営・編集者（任意） |
 | `data/profiles/<id>.md` | 自己紹介記事（配置した人のみ `/authors/<id>/` ページ生成） | 希望する参加者（任意） |
 | `data/interwiki.yaml` | 他Wikiへのインターウィキ定義（`$1` / `oldid=$2` / `User:$1`） | 管理者・編集者 |
 | `guides/` | 外部LLM・編集者向けの総合ガイド・変換規範・スキーマ早見表（`SCHEMA.md`） | 参照用 |
-| `scripts/` | DBコンパイラ（`compile-db.mjs`）と MediaWiki XML 変換器（`import-mw-xml.mjs`） | 普段は触らない |
+| `scripts/` | DBコンパイラ（`compile-db.mjs`）・サニタイザ・URL解決・XML変換器（`import-mw-xml.mjs`） | 普段は触らない |
 | `src/` | Astro ページおよび MediaWiki 風スタイルシート | 普段は触らない |
+| `tests/` | Node.js 標準機能のみの軽量回帰テスト（`npm test`） | 開発・保守時 |
 
 ---
 
@@ -80,13 +84,19 @@ npm install
 npm run dev
 ```
 
-静的ビルド確認（`public/llms.txt`, `public/entities.json`, `public/api/wiki/*.json`, `public/category-report.md`, `dist/` を生成）：
+静的ビルド確認（`public/llms.txt`, `public/entities.json`, `public/api/wiki/*.json`, `public/category-report.md`, `public/robots.txt`, `dist/` を生成）：
 
 ```bash
 npm run build
 ```
 
-※Windows PowerShell で実行ポリシーにより `npm` が弾かれる場合は `npm.cmd install` / `npm.cmd run build` を使用してください。
+軽量回帰テスト実行（一時ディレクトリへ隔離コピーして検証するため `data/` は改変されません）：
+
+```bash
+npm test
+```
+
+※Windows PowerShell で実行ポリシーにより `npm` が弾かれる場合は `npm.cmd install` / `npm.cmd run build` / `npm.cmd test` を使用してください。
 
 ---
 
@@ -94,13 +104,16 @@ npm run build
 
 MediaWiki の `Special:Export` で取得した XML から、過去リビジョン差分本文を破棄しつつ、**最新本文＋固定版番号（`oldid`）・日時＋編集者ごとの編集回数集計＋CC帰属情報（`edit_history` 底の `kind: import` ＆引用時原文 `quoted_body`）**を `data/entities/` へ出力します。
 
+エンティティ ID は既定で `<interwiki>_<page_id>`（安定した不変 ID）となり、任意の対応表（`--id-map`）でタイトルまたはページ ID から任意の英数字 ID へマッピングできます。
+
 ```bash
 node scripts/import-mw-xml.mjs path/to/export.xml \
   --interwiki example_mw \
   --source-license "CC BY-SA 4.0" \
-  --forked-by hogehoge
+  --forked-by hogehoge \
+  --id-map path/to/id-map.yaml
 ```
 
-（インターウィキ未登録のWikiの場合は `--source-wiki "旧Wiki名" --base-url "https://example.org/wiki/"` を指定します。）
+（インターウィキ未登録のWikiの場合は `--source-wiki "旧Wiki名" --base-url "https://example.org/wiki/"` を指定します。既存フォルダがある場合は安全のため中止し、`--force` 指定時のみ上書きします。）
 
 取り込み後の Wikitext 整形や Infobox 分解は、[`guides/mediawiki_to_data.md`](./guides/mediawiki_to_data.md) と [`guides/SCHEMA.md`](./guides/SCHEMA.md) を手元のLLMへ渡して行ってください。

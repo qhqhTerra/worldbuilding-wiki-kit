@@ -2,9 +2,17 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import db from '../../generated/db.json';
 import { siteConfig } from '../../../site.config.mjs';
+import { getNormalizedSiteConfig } from '../../../scripts/site-paths.mjs';
 
+export function getStaticPaths() {
+  const config = getNormalizedSiteConfig(siteConfig);
+  if (!config.pages.stubs) return [];
+  return [{ params: { slug: undefined } }];
+}
+
+const config = getNormalizedSiteConfig(siteConfig);
 const base = db.base_prefix || '';
-const stubLabel = siteConfig.labels?.stubNamespace || '未作成語';
+const stubLabel = config.labels.stubNamespace;
 ---
 <BaseLayout title={`${stubLabel}（赤リンク）一覧`} activeTab="stubs">
   <h1>{stubLabel}（赤リンク）一覧</h1>

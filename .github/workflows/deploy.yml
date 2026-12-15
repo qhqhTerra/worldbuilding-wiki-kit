@@ -30,6 +30,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Run lightweight regression tests
+        env:
+          ASTRO_TELEMETRY_DISABLED: "1"
+        run: npm test
+
       - name: Compile DB and build Astro site
         env:
           ASTRO_TELEMETRY_DISABLED: "1"

@@ -1,0 +1,326 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import db from '../../generated/db.json';
+import { siteConfig } from '../../../site.config.mjs';
+import { getNormalizedSiteConfig } from '../../../scripts/site-paths.mjs';
+
+export function getStaticPaths() {
+  const config = getNormalizedSiteConfig(siteConfig);
+  if (!config.pages.database) return [];
+  return [{ params: { slug: undefined } }];
+}
+
+const config = getNormalizedSiteConfig(siteConfig);
+const base = db.base_prefix || '';
+const regions = [...new Set(db.entities.map((e) => e.region).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ja'));
+const eras = [...new Set(db.entities.map((e) => e.era).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ja'));
+const types = [...new Set(db.entities.map((e) => e.type).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'en'));
+const activityStatuses = [...new Set(db.entities.map((e) => e.activity_status).filter(Boolean))].sort((a, b) =>
+  a.localeCompare(b, 'ja')
+);
+const canonLevels = [...new Set(db.entities.map((e) => e.canon_level).filter(Boolean))];
+
+const canonLabelMap = {
+  canonical: 'canonical（正史）',
+  provisional: 'provisional（仮採用・検討中）',
+  idea: 'idea（アイディア）',
+  deprecated: 'deprecated（廃止）',
+};
+
+const activeFilters = config.database.filters;
+const defaultSort = config.database.defaultSort || 'article_priority';
+
+function formatHighlights(e) {
+  const parts = [];
+  if (e.government) parts.push(`政体: ${e.government}`);
+  if (e.capital) parts.push(`首都: ${e.capital}`);
+  if (typeof e.population === 'number') parts.push(`人口: ${e.population.toLocaleString('ja-JP')}`);
+  if (typeof e.area_km2 === 'number' && !e.government) {
+    parts.push(`面積: ${e.area_km2.toLocaleString('ja-JP')} km²`);
+  }
+  if (e.extra_infobox && typeof e.extra_infobox === 'object') {
+    for (const [k, v] of Object.entries(e.extra_infobox).slice(0, 2)) {
+      const formatted = Array.isArray(v)
+        ? v.join('、')
+        : v && typeof v === 'object'
+          ? Object.entries(v).map(([ik, iv]) => `${ik}: ${iv}`).join(' / ')
+          : String(v);
+      parts.push(`${k}: ${formatted}`);
+    }
+  }
+  return parts.length > 0 ? parts.join(' ／ ') : '—';
+}
+---
+<BaseLayout title="DB探索ビュー" activeTab="db">
+  <h1>DB探索ビュー</h1>
+  <p class="mw-site-sub">Wiki記事（完成品）・DB整理シート・未記事化レコードを含む全エンティティ一覧</p>
+
+  <div class="db-controls" id="db-controls" data-default-sort={defaultSort}>
+    <input id="q" type="search" placeholder="名称・別名・旧称・地域・時代・属性・追記で検索..." style="min-width:260px;" />
+
+    {activeFilters.map((fkey) => {
+      if (fkey === 'body_kind') {
+        return (
+          <select id="filter-state" data-param="body_kind">
+            <option value="">層・状態：すべて</option>
+            <option value="article">Wiki記事（完成品）のみ</option>
+            <option value="factsheet">DB整理シート</option>
+            <option value="none">DB登録のみ（未記事化）</option>
+          </select>
+        );
+      }
+      if (fkey === 'type') {
+        return (
+          <select id="filter-type" data-param="type">
+            <option value="">種別：すべて</option>
+            {types.map((t) => <option value={t}>{t}</option>)}
+          </select>
+        );
+      }
+      if (fkey === 'region') {
+        return (
+          <select id="filter-region" data-param="region">
+            <option value="">地域：すべて</option>
+            {regions.map((r) => <option value={r}>{r}</option>)}
+          </select>
+        );
+      }
+      if (fkey === 'era') {
+        return (
+          <select id="filter-era" data-param="era">
+            <option value="">時代：すべて</option>
+            {eras.map((er) => <option value={er}>{er}</option>)}
+          </select>
+        );
+      }
+      if (fkey === 'activity_status' && activityStatuses.length > 0) {
+        return (
+          <select id="filter-activity" data-param="activity_status">
+            <option value="">稼働状態：すべて</option>
+            {activityStatuses.map((st) => <option value={st}>{st}</option>)}
+          </select>
+        );
+      }
+      if (fkey === 'canon_level' && canonLevels.length > 0) {
+        return (
+          <select id="filter-canon" data-param="canon_level">
+            <option value="">正史区分：すべて</option>
+            {canonLevels.map((cl) => <option value={cl}>{canonLabelMap[cl] || cl}</option>)}
+          </select>
+        );
+      }
+      return null;
+    })}
+
+    <select id="sort-by">
+      <option value="article_priority" selected={defaultSort === 'article_priority'}>並べ替え：完成品Wiki記事優先</option>
+      <option value="name" selected={defaultSort === 'name'}>並べ替え：名称順</option>
+      <option value="type" selected={defaultSort === 'type'}>並べ替え：種別順</option>
+    </select>
+
+    <button type="button" id="db-reset" class="rc-btn">条件をリセット</button>
+  </div>
+
+  <p id="db-count" style="font-size:0.84rem; color:var(--mw-muted); margin:0 0 0.5rem;">
+    表示中: {db.entities.length} / {db.entities.length}件
+  </p>
+
+  <table class="wikitable">
+    <thead>
+      <tr>
+        <th>名称</th>
+        <th>種別</th>
+        <th>層・状態</th>
+        <th>地域 / 時代</th>
+        <th>主な属性</th>
+        <th>状態・区分</th>
+      </tr>
+    </thead>
+    <tbody id="db-rows">
+      {db.entities.map((e) => {
+        const memoText = (e.addenda || []).map((a) => a.text || '').join(' ');
+        const extraText = e.extra_infobox && typeof e.extra_infobox === 'object'
+          ? Object.entries(e.extra_infobox).flat().join(' ')
+          : '';
+        const searchIndex = [
+          e.code || '',
+          e.name,
+          ...(e.aliases || []),
+          ...(e.deprecated_aliases || []),
+          e.type || '',
+          e.region || '',
+          e.era || '',
+          e.activity_status || '',
+          e.canon_level || '',
+          e.status || '',
+          e.capital || '',
+          e.government || '',
+          extraText,
+          memoText,
+        ]
+          .join(' ')
+          .toLowerCase();
+        const kindLabel =
+          e.body_kind === 'article'
+            ? 'Wiki記事'
+            : e.body_kind === 'factsheet'
+              ? 'DB整理シート'
+              : 'DB登録のみ';
+        return (
+          <tr
+            data-search={searchIndex}
+            data-state={e.body_kind}
+            data-type={e.type || ''}
+            data-region={e.region || ''}
+            data-era={e.era || ''}
+            data-activity={e.activity_status || ''}
+            data-canon={e.canon_level || ''}
+            data-name={e.name}
+          >
+            <td>
+              {e.code && <code style="margin-right:0.25rem;">[{e.code}]</code>}
+              <a class={e.has_article ? 'wiki-link' : 'wiki-link db-only-link'} href={`${base}/wiki/${e.id}`}>
+                <strong>{e.name}</strong>
+              </a>
+              {e.aliases?.length > 0 && (
+                <div style="font-size:0.78rem; color:var(--mw-muted);">別名: {e.aliases.join('、')}</div>
+              )}
+            </td>
+            <td><code>{e.type || '—'}</code></td>
+            <td>{kindLabel}</td>
+            <td>{e.region || '—'} / {e.era || '—'}</td>
+            <td style="font-size:0.84rem;">{formatHighlights(e)}</td>
+            <td>
+              {e.status || e.canon_level}
+              {e.activity_status && <div style="font-size:0.78rem; color:var(--mw-muted);">稼働: {e.activity_status}</div>}
+            </td>
+          </tr>
+        );
+      })}
+    </tbody>
+  </table>
+
+  <script>
+    const controls = document.getElementById('db-controls');
+    const q = document.getElementById('q');
+    const st = document.getElementById('filter-state');
+    const tp = document.getElementById('filter-type');
+    const rg = document.getElementById('filter-region');
+    const er = document.getElementById('filter-era');
+    const ac = document.getElementById('filter-activity');
+    const cn = document.getElementById('filter-canon');
+    const sb = document.getElementById('sort-by');
+    const resetBtn = document.getElementById('db-reset');
+    const countEl = document.getElementById('db-count');
+    const tbody = document.getElementById('db-rows');
+
+    const defaultSort = controls?.dataset.defaultSort || 'article_priority';
+    const stateRank = { article: 0, factsheet: 1, none: 2 };
+
+    const selectDefs = [
+      { el: st, param: 'body_kind', dataKey: 'state' },
+      { el: tp, param: 'type', dataKey: 'type' },
+      { el: rg, param: 'region', dataKey: 'region' },
+      { el: er, param: 'era', dataKey: 'era' },
+      { el: ac, param: 'activity_status', dataKey: 'activity' },
+      { el: cn, param: 'canon_level', dataKey: 'canon' },
+    ];
+
+    function setSelectIfValid(sel, value) {
+      if (!sel || !value) return;
+      const exists = Array.from(sel.options).some((opt) => opt.value === value);
+      if (exists) sel.value = value;
+    }
+
+    function restoreFromUrl() {
+      const params = new URLSearchParams(window.location.search);
+      const qParam = params.get('q');
+      if (q && qParam !== null) q.value = qParam;
+
+      for (const def of selectDefs) {
+        const val = params.get(def.param);
+        if (val !== null) setSelectIfValid(def.el, val);
+      }
+
+      const sortParam = params.get('sort');
+      if (sb && sortParam) {
+        const normalized = sortParam === 'state' ? 'article_priority' : sortParam;
+        setSelectIfValid(sb, normalized);
+      }
+    }
+
+    function syncUrl() {
+      const params = new URLSearchParams();
+      const kw = (q?.value || '').trim();
+      if (kw) params.set('q', kw);
+      for (const def of selectDefs) {
+        if (def.el && def.el.value) params.set(def.param, def.el.value);
+      }
+      if (sb && sb.value && sb.value !== defaultSort) {
+        params.set('sort', sb.value);
+      }
+      const qs = params.toString();
+      const target = qs ? `${window.location.pathname}?${qs}${window.location.hash}` : `${window.location.pathname}${window.location.hash}`;
+      window.history.replaceState(null, '', target);
+    }
+
+    function updateTable(shouldSyncUrl = true) {
+      const kw = (q?.value || '').trim().toLowerCase();
+      const sortVal = sb?.value || defaultSort;
+      const rows = Array.from(tbody.querySelectorAll('tr'));
+
+      rows.sort((a, b) => {
+        if (sortVal === 'type') {
+          const cmp = (a.dataset.type || '').localeCompare(b.dataset.type || '', 'en');
+          if (cmp !== 0) return cmp;
+        }
+        if (sortVal === 'article_priority' || sortVal === 'state') {
+          const ra = stateRank[a.dataset.state] ?? 9;
+          const rb = stateRank[b.dataset.state] ?? 9;
+          if (ra !== rb) return ra - rb;
+        }
+        return (a.dataset.name || '').localeCompare(b.dataset.name || '', 'ja');
+      });
+
+      let visibleCount = 0;
+      rows.forEach((tr) => {
+        const okKw = !kw || (tr.dataset.search || '').includes(kw);
+        let okFilters = true;
+        for (const def of selectDefs) {
+          if (def.el && def.el.value && tr.dataset[def.dataKey] !== def.el.value) {
+            okFilters = false;
+            break;
+          }
+        }
+        const show = okKw && okFilters;
+        tr.style.display = show ? '' : 'none';
+        if (show) visibleCount += 1;
+        tbody.appendChild(tr);
+      });
+
+      if (countEl) {
+        countEl.textContent = `表示中: ${visibleCount} / ${rows.length}件`;
+      }
+      if (shouldSyncUrl) syncUrl();
+    }
+
+    if (q) q.addEventListener('input', () => updateTable(true));
+    for (const def of selectDefs) {
+      if (def.el) def.el.addEventListener('change', () => updateTable(true));
+    }
+    if (sb) sb.addEventListener('change', () => updateTable(true));
+    if (resetBtn) {
+      resetBtn.addEventListener('click', () => {
+        if (q) q.value = '';
+        for (const def of selectDefs) {
+          if (def.el) def.el.value = '';
+        }
+        if (sb) sb.value = defaultSort;
+        updateTable(true);
+      });
+    }
+
+    restoreFromUrl();
+    updateTable(false);
+  </script>
+</BaseLayout>

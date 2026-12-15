@@ -2,6 +2,7 @@
 role: data_schema_reference
 audience: [human_editors, external_llms]
 canonical_compiler: scripts/compile-db.mjs
+canonical_html_policy: scripts/html-sanitizer.mjs
 ---
 
 # データ構造・フィールド仕様早見表（SCHEMA）
@@ -20,10 +21,10 @@ canonical_compiler: scripts/compile-db.mjs
 | `name` | ○ | string | 表示タイトル（自動リンクの主見出し語） |
 | `type` | — | string | 種別（例：`country`, `continent`, `landform`, `sea`, `person`, `event`, `organization` 等、自由） |
 | `code` | — | string | 任意の整理番号（例：`C1`, `G1`, `E01`） |
-| `aliases` | — | string[] | 作中別名・略称（`link_mode: auto` 時は自動リンク対象） |
-| `deprecated_aliases` | — | string[] | 旧称・誤記・禁止語（`/db/` 検索逆引きのみ対象。**自動リンクには使わない**） |
+| `aliases` | — | string[] | 作中別名・略称（`link_mode: auto` 時は自動リンク対象。他エンティティと重複した場合は曖昧語として自動リンク保留＋警告） |
+| `deprecated_aliases` | — | string[] | 旧称・誤記・禁止語（`/db/` 検索逆引きのみ対象。**自動リンクには使わない**）。**※この欄は公開 HTML の検索属性に含まれます。公開してはならない抹消語や個人情報はここに入れず、公開データ自体から除外してください** |
 | `link_mode` | — | string | `auto`（既定・自動リンク可） / `explicit_only`（`[[...]]` 明示時のみ） / `disabled` |
-| `canon_level` | — | string | `canonical`（正史） / `provisional`（検討中・仮採用） / `idea`（アイディア） / `deprecated`（廃止）。`idea`・`deprecated` は自動リンクから除外。**※出力JSONの `layers.*.canonical` は「AI要約に対する人間由来の正本テキストか（正本性）」であり、`canon_level`（作中の正史採用段階＝正史性）とは別軸です** |
+| `canon_level` | — | string | `canonical`（正史） / `provisional`（検討中・仮採用） / `idea`（アイディア） / `deprecated`（廃止）。`idea`・`deprecated` は自動リンクから除外。**※出力JSONの `layers.*.canonical` は「編集者が正式な管理対象として採用した本文・追記と、再生成可能な補助資料の区別（管理上の正本性）」であり、`canon_level`（作中の正史採用段階＝正史性）や実際の執筆者・AI補助の有無とは別軸です**（未指定時は `status === '正史確定'` なら `canonical`、それ以外は `provisional`） |
 | `status` | — | string | 画面表示用の状態ラベル（例：`正史確定`, `検討中`, `移行確認待ち`） |
 | `activity_status` | — | string | 任意の稼働状態ラベル（例：`現役`, `低活動`, `休止`） |
 | `categories` | — | string[] | `data/categories.md` に定義されたカテゴリIDの配列 |
@@ -34,7 +35,7 @@ canonical_compiler: scripts/compile-db.mjs
 | `extra_infobox` | — | map | 国家以外の種別や独自パラメータ用の任意キー・値マップ（例：`種別: 山脈`, `所属: アルファニア共和国`） |
 | `primary_author` | — | string \| null | 主担当・主執筆者のIDまたはクレジット文字列（未登録文字列も可） |
 | `contributors` | — | array | 関与者配列：`[{ author: "hogehoge", role: "執筆" }]` |
-| `edit_history` | — | array | 簡易編集履歴配列（新しい順推奨）。通常編集は `{ date, editor, summary }`。外部Wiki引用起点は `kind: "import"` を底に置く（下記参照） |
+| `edit_history` | — | array | 簡易編集履歴配列（新しい順推奨）。通常編集は `{ date, editor, summary }`。新規作成時は任意で `kind: "create"` を付けると `/recent/` 等に「新」マークを表示。外部Wiki引用起点は `kind: "import"` を底に置く（下記参照） |
 | `reviewed_by` / `reviewed_at` | — | string \| null | 人間による審査証跡 |
 | `addenda` | — | array | 誰の何日の追記配列：`[{ id, date, author, kind, source, text, recorded_by, verified_by }]` |
 | `provenance` | — | object | 典拠メタ：`{ source_platform, source_scope, source_channel, source_channel_url, derived_from, upstream_origin }` |
@@ -46,6 +47,7 @@ canonical_compiler: scripts/compile-db.mjs
 edit_history:
   - date: "2026-12-16"
     editor: hogehoge
+    kind: create                          # 任意：新規作成時に指定すると「新」マーク表示
     summary: "整形して記事化"
   - date: "2026-12-15"
     editor: hogehoge
@@ -79,21 +81,59 @@ canonical: true
 ai_direct_edit: forbidden
 license: CC-BY-SA-4.0
 ---
-標準Markdown本文。`##` / `###` から目次を自動生成。
+標準Markdown本文。`##` / `###` から目次・見出し文字列アンカーを自動生成。
 - 脚注：`[^1]` と末尾 `[^1]: 出典テキスト`
-- 要確認タグ：`[要検討: 詳細]` または `` `[要検討: 詳細]` ``
-- 明示内部リンク：`[[対象]]` / `[[対象|表示名]]`
+- 要確認タグ：`[要検討: 詳細]` または `` `[要検討: 詳細]` ``（または `[未判定]`）
+- 明示内部リンク：`[[対象]]` / `[[対象|表示名]]`（同名衝突時は `[[entity_id]]` で確定）
 - インターウィキ：`[[wp:共和制]]` / `[[example_mw:ページ名|表示名]]`
 - 「旧設定 / 撤回 / 未確定 / 検討中 / アイディア / 没案」を含む見出し配下は自動リンク・逆リンクから自動除外
 ```
 
 ---
 
-## 3. その他のマスタファイル
+## 3. 本文・プロフィールで許可される HTML 要素と属性（サニタイズ規約）
+
+`body.md`・`ai_summary.md`・`data/profiles/*.md`・脚注本文はビルド時に許可リスト方式（`sanitize-html`）で無害化されます。許可外のタグ・属性・URL が含まれていた場合は除去され、ビルド警告が出ます。
+
+> **正本ルール**: この表と実装が食い違った場合は、[`scripts/html-sanitizer.mjs`](../scripts/html-sanitizer.mjs) の `HTML_SANITIZE_POLICY` が正本です。
+
+| 区分 | 許可される要素・属性 | 備考・禁止事項 |
+| :--- | :--- | :--- |
+| **文章・構造（Markdown 基本）** | `p`, `br`, `hr`, `blockquote`, `ul`, `ol`（`start`）, `li`, `dl`, `dt`, `dd`, `pre`, `code`（`class="language-*"` のみ） | **見出しは Markdown の `##` / `###` のみ使用**。生 HTML の `<h1>`〜`<h6>` は目次生成・除外節判定と衝突するため除去・警告されます |
+| **文字装飾・ルビ** | `strong`, `b`, `em`, `i`, `del`, `s`, `u`, `sup`, `sub`, `ruby`, `rt`, `rp`, `abbr`（`title`）, `cite`, `kbd`, `small`, `mark` | ルビは `<ruby>漢字<rt>かんじ</rt></ruby>` のように標準 HTML で記述可 |
+| **折りたたみ** | `details`（`open`）, `summary` | ブラウザ標準の折りたたみ表現 |
+| **複雑な表（セル結合等）** | `table`（`class="wikitable"` のみ）, `thead`, `tbody`, `tfoot`, `tr`, `th` / `td`（`colspan`, `rowspan`, `scope`, `align`）, `caption`, `colgroup` / `col`（`span`） | 通常の表は GFM Markdown 表を推奨。インライン `style` による色指定・装飾は除去されます |
+| **リンク・画像** | `a`（`href`, `title`, `rel`）, `img`（`src`, `alt`, `title`, `width`, `height`） | `a[href]` は `http:` / `https:` / サイト内 `/` / `#` / 相対パスのみ許可（`javascript:` 等は拒否）。**`img[src]` は既定でリポジトリ内相対パスのみ許可し、外部 URL 画像は拒否**します |
+| **禁止（全要素共通）** | 任意の `style`, 任意の `class`, 生の `id`, `on*` イベント属性, `script`, `iframe`, `object`, `embed`, `form`, `input`, `button`, `textarea`, `select` 等 | `id` は見出しアンカー・脚注 ID と衝突するため禁止です |
+| **HTML コメント** | `<!-- ... -->` | ソース上にメモとして書いて構いませんが、**公開 HTML からは警告なしで除去**されます。公開リポジトリのソースには残るため、人に見られて困る情報は書かないでください |
+
+---
+
+## 4. その他のマスタファイルと表示設定
 
 - **`data/categories.md`**: 2スペースインデント箇条書きで階層定義。`- 表示名 [id: cat_id]`、代表記事付きは `[id: cat_id, main: entity_id]`、複数親DAG参照は `- @cat_id`。
-- **`data/stubs.yaml`**: `stubs: [{ id, name, aliases, note }]`。本文中の該当語が `/stubs/#<id>` への赤リンクになります。
+- **`data/stubs.yaml`**: `stubs: [{ id, name, aliases, note }]`。本文中の該当語が `/stubs/#<id>` への赤リンクになります（`pages.stubs: false` 時はリンクなしの赤字表示）。
 - **`data/authors.yaml`**: `authors: [{ id, display_name, former_names, match_names, role, public_profile }]`。ID・呼称の対照表（空でも可）。
 - **`data/profiles/<id>.md`**: 自己紹介記事。フロントマターに `id`, `display_name`, `role`, `namespace_label`（任意）, `links: [{ label, url }]` を記載。
 - **`data/interwiki.yaml`**: `prefixes.<key>: { name, url, permalink_url, user_url }`（`$1`=URLエンコード済みタイトル/ユーザー名、`$2`=oldid）。
+- **`data/navigation.yaml`（任意）**: サイドバーの項目・グループ分け・順番を自由に定義できます。未配置時は標準サイドバーに自動フォールバックします。
+  ```yaml
+  sidebar:
+    - title: 世界を知る
+      items:
+        - label: メインページ
+          path: /
+        - label: 国家の一覧
+          path: /db/?type=country
+        - label: 外部コミュニティ
+          url: https://example.org/community
+  ```
+- **`site.config.mjs`**:
+  - `siteUrl` / `basePath`: 独自ドメイン・サブパス公開時の明示上書き（未指定時は自動算出）
+  - `repositoryBranch`: GitHub 変更履歴リンクの対象ブランチ（既定 `'main'`）
+  - `pages`: `{ database, categories, stubs, openIssues, recent, rss }` の生成オン／オフ切替（`openIssues` は既定 `false`）
+  - `homepage`: `{ showStatistics, statistics }`（トップページの統計表示）
+  - `database`: `{ defaultSort, filters }`（`/db/` の初期ソート・フィルタ構成）
+  - `article`: `{ backlinkMode, showEmptyFields }`（逆リンク表示方式・Infobox 空欄表示）
+  - `recentChanges`: `{ defaultLimit, maxItems }`（`/recent/` の初期表示件数・最大収録件数）
 - **`data/entities/<id>/ai_summary.md`（任意・通常不要）**: 長大な完成品記事で案内要約を添えたい場合のみ配置（`canonical: false`）。

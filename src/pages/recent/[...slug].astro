@@ -1,0 +1,226 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import db from '../../generated/db.json';
+import { siteConfig } from '../../../site.config.mjs';
+import { getNormalizedSiteConfig } from '../../../scripts/site-paths.mjs';
+
+export function getStaticPaths() {
+  const config = getNormalizedSiteConfig(siteConfig);
+  if (!config.pages.recent) return [];
+  return [{ params: { slug: undefined } }];
+}
+
+const config = getNormalizedSiteConfig(siteConfig);
+const base = db.base_prefix || '';
+const changes = Array.isArray(db.recent_changes) ? db.recent_changes : [];
+const totalChanges = db.recent_changes_total ?? changes.length;
+const defaultLimit = config.recentChanges.defaultLimit;
+const maxItems = config.recentChanges.maxItems;
+const repoDataCommitsUrl = config.repositoryUrl
+  ? `${config.repositoryUrl}/commits/${config.repositoryBranch}/data`
+  : '';
+
+// Group entries by date label while preserving deterministic sort order
+const dayGroups = [];
+const groupMap = new Map();
+changes.forEach((item, idx) => {
+  const dayKey = item.date ? item.date.slice(0, 10) : '日付未記載';
+  if (!groupMap.has(dayKey)) {
+    const grp = { dayKey, items: [] };
+    groupMap.set(dayKey, grp);
+    dayGroups.push(grp);
+  }
+  groupMap.get(dayKey).items.push({ ...item, _idx: idx });
+});
+
+const limitPresets = Array.from(new Set([defaultLimit, 20, 50, 100])).sort((a, b) => a - b);
+---
+<BaseLayout title="最近の更新" activeTab="recent">
+  <h1>最近の更新</h1>
+  <p class="mw-site-sub">
+    各ページの主要編集履歴（<code>edit_history</code>）と追記（<code>addenda</code>）を新しい順に表示しています。
+  </p>
+
+  <div class="ambox">
+    {repoDataCommitsUrl && (
+      <div>
+        誤字修正などの細部の編集を含むすべての変更履歴は GitHub 上で確認できます：
+        <a href={repoDataCommitsUrl} rel="noopener noreferrer"><strong>GitHub の data/ コミット履歴 ↗</strong></a>
+      </div>
+    )}
+    {config.pages.rss && (
+      <div style="margin-top:0.25rem; font-size:0.84rem;">
+        更新通知の購読： <a href={`${base}/rss.xml`}>RSS フィード（/rss.xml）</a>
+      </div>
+    )}
+  </div>
+
+  <div class="rc-controls" id="rc-controls" data-default-limit={String(defaultLimit)}>
+    <span class="rc-control-group">
+      <strong>表示件数:</strong>
+      {limitPresets.map((n) => (
+        <button type="button" class={`rc-btn${n === defaultLimit ? ' active' : ''}`} data-limit={String(n)}>
+          {n}件
+        </button>
+      ))}
+      <button type="button" class="rc-btn" data-limit="all">すべて</button>
+    </span>
+
+    <span class="rc-control-group">
+      <strong>期間:</strong>
+      <button type="button" class="rc-btn" data-days="7">7日</button>
+      <button type="button" class="rc-btn" data-days="30">30日</button>
+      <button type="button" class="rc-btn active" data-days="all">すべて</button>
+    </span>
+  </div>
+
+  <p id="rc-status" style="font-size:0.84rem; color:var(--mw-muted); margin:0 0 0.75rem;">
+    表示中: {Math.min(defaultLimit, changes.length)}件（収録 {changes.length}件 / 全 {totalChanges}件）
+  </p>
+
+  {totalChanges > changes.length && (
+    <p style="font-size:0.82rem; color:var(--mw-muted); margin:0 0 0.75rem;">
+      ※ 静的ページ軽量化のため直近 {maxItems} 件までを掲載しています。それ以前の履歴は上記の GitHub コミット履歴を参照してください。
+    </p>
+  )}
+
+  {dayGroups.length > 0 ? (
+    <div id="rc-container">
+      {dayGroups.map((grp) => (
+        <section class="rc-day-group" data-day={grp.dayKey}>
+          <h2>{grp.dayKey}</h2>
+          <ul class="rc-list">
+            {grp.items.map((item) => (
+              <li
+                class="rc-item"
+                data-idx={String(item._idx)}
+                data-date={item.date ? item.date.slice(0, 10) : ''}
+              >
+                {item.is_new && <abbr class="mw-rc-new" title="新規作成">新</abbr>}
+                {item.entry_type === 'addendum' && <span class="mw-rc-tag">[追記]</span>}
+                {item.kind === 'import' && <span class="mw-rc-tag">[引用]</span>}
+                {' '}
+                <a class={item.body_kind === 'none' ? 'wiki-link db-only-link' : 'wiki-link'} href={`${base}/wiki/${item.entity_id}`}>
+                  <strong>{item.entity_name}</strong>
+                </a>
+                {item.actor_label && (
+                  <>
+                    {' '}—{' '}
+                    {item.actor_has_profile && item.actor_id ? (
+                      <a href={`${base}/authors/${item.actor_id}`}>{item.actor_label}</a>
+                    ) : (
+                      <span>{item.actor_label}</span>
+                    )}
+                  </>
+                )}
+                {item.summary && (
+                  <span class="rc-summary">（{item.summary}）</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  ) : (
+    <p style="color:var(--mw-muted);">記録された更新履歴はまだありません。</p>
+  )}
+
+  <script>
+    const ctrl = document.getElementById('rc-controls');
+    const statusEl = document.getElementById('rc-status');
+    const container = document.getElementById('rc-container');
+
+    if (ctrl && container) {
+      const defaultLimit = Number(ctrl.dataset.defaultLimit || '20');
+      const items = Array.from(container.querySelectorAll('.rc-item'));
+      const groups = Array.from(container.querySelectorAll('.rc-day-group'));
+      const limitBtns = Array.from(ctrl.querySelectorAll('[data-limit]'));
+      const dayBtns = Array.from(ctrl.querySelectorAll('[data-days]'));
+
+      let activeLimit = defaultLimit; // number or 'all'
+      let activeDays = 'all';         // number or 'all'
+
+      function restoreFromUrl() {
+        const params = new URLSearchParams(window.location.search);
+        const l = params.get('limit');
+        if (l === 'all') {
+          activeLimit = 'all';
+        } else if (l && Number.isFinite(Number(l)) && Number(l) > 0) {
+          activeLimit = Math.floor(Number(l));
+        }
+        const d = params.get('days');
+        if (d === 'all') {
+          activeDays = 'all';
+        } else if (d && Number.isFinite(Number(d)) && Number(d) > 0) {
+          activeDays = Math.floor(Number(d));
+        }
+      }
+
+      function syncUrl() {
+        const params = new URLSearchParams();
+        if (activeLimit !== defaultLimit) params.set('limit', String(activeLimit));
+        if (activeDays !== 'all') params.set('days', String(activeDays));
+        const qs = params.toString();
+        const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+        window.history.replaceState(null, '', nextUrl);
+      }
+
+      function applyFilter(shouldSyncUrl = true) {
+        const nowMs = Date.now();
+        const cutoffMs = typeof activeDays === 'number' ? nowMs - activeDays * 86400000 : null;
+        let shown = 0;
+
+        for (const li of items) {
+          let okDate = true;
+          if (cutoffMs !== null) {
+            const rawDate = li.dataset.date || '';
+            const parsed = Date.parse(`${rawDate}T23:59:59Z`);
+            okDate = Number.isFinite(parsed) && parsed >= cutoffMs;
+          }
+          const okLimit = activeLimit === 'all' || shown < activeLimit;
+          const visible = okDate && okLimit;
+          li.style.display = visible ? '' : 'none';
+          if (visible) shown += 1;
+        }
+
+        for (const grp of groups) {
+          const anyVisible = Array.from(grp.querySelectorAll('.rc-item')).some((li) => li.style.display !== 'none');
+          grp.style.display = anyVisible ? '' : 'none';
+        }
+
+        for (const btn of limitBtns) {
+          btn.classList.toggle('active', btn.dataset.limit === String(activeLimit));
+        }
+        for (const btn of dayBtns) {
+          btn.classList.toggle('active', btn.dataset.days === String(activeDays));
+        }
+
+        if (statusEl) {
+          const suffix = activeDays === 'all' ? '' : `（直近${activeDays}日以内）`;
+          statusEl.textContent = `表示中: ${shown}件${suffix}（収録 ${items.length}件）`;
+        }
+        if (shouldSyncUrl) syncUrl();
+      }
+
+      limitBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const val = btn.dataset.limit;
+          activeLimit = val === 'all' ? 'all' : Number(val);
+          applyFilter(true);
+        });
+      });
+
+      dayBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const val = btn.dataset.days;
+          activeDays = val === 'all' ? 'all' : Number(val);
+          applyFilter(true);
+        });
+      });
+
+      restoreFromUrl();
+      applyFilter(false);
+    }
+  </script>
+</BaseLayout>

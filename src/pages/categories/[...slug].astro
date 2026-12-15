@@ -1,6 +1,14 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import db from '../../generated/db.json';
+import { siteConfig } from '../../../site.config.mjs';
+import { getNormalizedSiteConfig } from '../../../scripts/site-paths.mjs';
+
+export function getStaticPaths() {
+  const config = getNormalizedSiteConfig(siteConfig);
+  if (!config.pages.categories) return [];
+  return [{ params: { slug: undefined } }];
+}
 
 const base = db.base_prefix || '';
 const catMap = Object.fromEntries(db.categories.map((c) => [c.id, c]));

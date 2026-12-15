@@ -2,35 +2,57 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import db from '../generated/db.json';
 import { siteConfig } from '../../site.config.mjs';
+import { getNormalizedSiteConfig } from '../../scripts/site-paths.mjs';
 
+const config = getNormalizedSiteConfig(siteConfig);
 const base = db.base_prefix || '';
 const completedArticles = db.entities.filter((e) => e.body_kind === 'article');
 const factsheets = db.entities.filter((e) => e.body_kind === 'factsheet');
 const dbOnly = db.entities.filter((e) => e.body_kind === 'none');
 const profileAuthors = db.authors.filter((a) => a.has_profile_page);
-const authorNsLabel = siteConfig.labels?.authorNamespace || '参加者';
+const authorNsLabel = config.labels.authorNamespace;
+const stubNsLabel = config.labels.stubNamespace;
 
 const catMap = Object.fromEntries(db.categories.map((c) => [c.id, c]));
 const rootCategory = db.category_root_ids?.[0] ? catMap[db.category_root_ids[0]] : null;
 const topCategories = rootCategory
   ? (rootCategory.child_ids || []).map((cid) => catMap[cid]).filter(Boolean)
   : db.categories.slice(0, 8);
+
+const statDefs = {
+  entities: { label: '登録エンティティ', value: `${db.entities.length}件` },
+  articles: { label: 'Wiki記事', value: `${completedArticles.length}件` },
+  factsheets: { label: 'DB整理シート', value: `${factsheets.length}件` },
+  db_only: { label: 'DB登録のみ', value: `${dbOnly.length}件` },
+  categories: { label: config.labels.categoryNamespace, value: `${db.categories.length}件` },
+  stubs: { label: stubNsLabel, value: `${db.stubs.length}件` },
+  authors: { label: `${authorNsLabel}ページ`, value: `${profileAuthors.length}名` },
+  open_issues: { label: '要検討事項', value: `${(db.open_issues || []).length}件` },
+};
+
+const visibleStats = config.homepage.showStatistics
+  ? config.homepage.statistics.map((k) => statDefs[k]).filter(Boolean)
+  : [];
 ---
 <BaseLayout title="メインページ" activeTab="main">
   <h1>メインページ</h1>
-  <p class="mw-site-sub">{siteConfig.siteName} — {siteConfig.siteSubtitle}</p>
+  <p class="mw-site-sub">{config.siteName} — {config.siteSubtitle}</p>
 
   <div class="mp-banner">
     <p style="margin:0;">
       このサイトは、裏方の構造化データ（<code>data/</code>）から
       <strong>①完成品Wiki記事（優先表示）</strong>・<strong>②データベース整理シート／未記事化レコード（DB探索ビュー）</strong>・<strong>③AIエージェント向けデータ層（<code>llms.txt</code> / <code>entities.json</code>）</strong>を自動生成する共同創作基盤の動作サンプルです。
     </p>
-    <p style="margin:0.45rem 0 0; font-size:0.86rem; color:var(--mw-muted);">
-      登録エンティティ: <strong>{db.entities.length}件</strong>（Wiki記事 {completedArticles.length}件 / DB整理シート {factsheets.length}件 / DB登録のみ {dbOnly.length}件）
-      ｜ カテゴリ: <strong>{db.categories.length}件</strong>
-      ｜ 未作成語: <strong>{db.stubs.length}件</strong>
-      ｜ {authorNsLabel}ページ: <strong>{profileAuthors.length}名</strong>
-    </p>
+    {visibleStats.length > 0 && (
+      <p style="margin:0.45rem 0 0; font-size:0.86rem; color:var(--mw-muted);">
+        {visibleStats.map((st, idx) => (
+          <>
+            {idx > 0 && ' ｜ '}
+            {st.label}: <strong>{st.value}</strong>
+          </>
+        ))}
+      </p>
+    )}
   </div>
 
   <div class="mp-grid">
@@ -78,30 +100,34 @@ const topCategories = rootCategory
             </ul>
           </>
         )}
-        <p style="margin-top:0.75rem;">
-          <a href={`${base}/db/`}>→ DB探索ビューで全件を検索・絞り込みする</a>
-        </p>
+        {config.pages.database && (
+          <p style="margin-top:0.75rem;">
+            <a href={`${base}/db/`}>→ DB探索ビューで全件を検索・絞り込みする</a>
+          </p>
+        )}
       </div>
     </section>
 
-    <section class="mp-box">
-      <div class="mp-box-header">カテゴリから辿る</div>
-      <div class="mp-box-body">
-        <ul>
-          {topCategories.map((c) => (
-            <li>
-              <a href={`${base}/categories/${c.id}`}><strong>{c.name}</strong></a>
-              {c.child_ids?.length > 0 && (
-                <span style="color:var(--mw-muted); font-size:0.84em;">（下位カテゴリ {c.child_ids.length}件）</span>
-              )}
-            </li>
-          ))}
-        </ul>
-        <p style="margin-top:0.5rem;">
-          <a href={`${base}/categories/`}>→ 全体のカテゴリツリー（全{db.categories.length}件）を見る</a>
-        </p>
-      </div>
-    </section>
+    {config.pages.categories && (
+      <section class="mp-box">
+        <div class="mp-box-header">{config.labels.categoryNamespace}から辿る</div>
+        <div class="mp-box-body">
+          <ul>
+            {topCategories.map((c) => (
+              <li>
+                <a href={`${base}/categories/${c.id}`}><strong>{c.name}</strong></a>
+                {c.child_ids?.length > 0 && (
+                  <span style="color:var(--mw-muted); font-size:0.84em;">（下位カテゴリ {c.child_ids.length}件）</span>
+                )}
+              </li>
+            ))}
+          </ul>
+          <p style="margin-top:0.5rem;">
+            <a href={`${base}/categories/`}>→ 全体のカテゴリツリー（全{db.categories.length}件）を見る</a>
+          </p>
+        </div>
+      </section>
+    )}
 
     <section class="mp-box">
       <div class="mp-box-header">{authorNsLabel}・編集者・AI向け案内</div>
@@ -121,7 +147,18 @@ const topCategories = rootCategory
           <li><a href={`${base}/llms.txt`}>llms.txt（サイト構造・全記事URL索引）</a></li>
           <li><a href={`${base}/entities.json`}>entities.json（構造化DB正本JSON）</a></li>
           <li><a href={`${base}/category-report.md`}>category-report.md（カテゴリ所属一覧）</a></li>
-          <li><a href={`${base}/stubs/`}>未作成語（赤リンク）と言及元一覧</a></li>
+          {config.pages.stubs && (
+            <li><a href={`${base}/stubs/`}>{stubNsLabel}（赤リンク）と言及元一覧</a></li>
+          )}
+          {config.pages.recent && (
+            <li><a href={`${base}/recent/`}>最近の更新</a></li>
+          )}
+          {config.pages.openIssues && (
+            <li><a href={`${base}/open-issues/`}>要検討事項一覧</a></li>
+          )}
+          {config.pages.rss && (
+            <li><a href={`${base}/rss.xml`}>RSS フィード</a></li>
+          )}
         </ul>
       </div>
     </section>

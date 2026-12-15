@@ -1,0 +1,33 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import db from '../generated/db.json';
+import { siteConfig } from '../../site.config.mjs';
+import { getNormalizedSiteConfig } from '../../scripts/site-paths.mjs';
+
+const config = getNormalizedSiteConfig(siteConfig);
+const base = db.base_prefix || '';
+---
+<BaseLayout title="ページが見つかりません (404)" noindex={true}>
+  <h1>ページが見つかりません (404)</h1>
+  <p class="mw-site-sub">指定されたページは存在しないか、移動または無効化されています。</p>
+
+  <div class="ambox">
+    以下の入口から目的のページを探してみてください。
+  </div>
+
+  <ul>
+    <li><a href={`${base}/`}>メインページへ戻る</a></li>
+    {config.pages.database && (
+      <li><a href={`${base}/db/`}>DB探索ビューで検索する</a></li>
+    )}
+    {config.pages.categories && (
+      <li><a href={`${base}/categories/`}>カテゴリツリーを見る</a></li>
+    )}
+    {config.pages.stubs && (
+      <li><a href={`${base}/stubs/`}>{config.labels.stubNamespace}（赤リンク）一覧を見る</a></li>
+    )}
+    {config.pages.recent && (
+      <li><a href={`${base}/recent/`}>最近の更新を見る</a></li>
+    )}
+  </ul>
+</BaseLayout>
