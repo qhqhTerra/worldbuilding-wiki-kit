@@ -23,7 +23,7 @@ canonical_compiler: scripts/compile-db.mjs
 | `aliases` | — | string[] | 作中別名・略称（`link_mode: auto` 時は自動リンク対象） |
 | `deprecated_aliases` | — | string[] | 旧称・誤記・禁止語（`/db/` 検索逆引きのみ対象。**自動リンクには使わない**） |
 | `link_mode` | — | string | `auto`（既定・自動リンク可） / `explicit_only`（`[[...]]` 明示時のみ） / `disabled` |
-| `canon_level` | — | string | `canonical`（正史） / `provisional`（検討中・仮採用） / `idea`（アイディア） / `deprecated`（廃止）。`idea`・`deprecated` は自動リンクから除外 |
+| `canon_level` | — | string | `canonical`（正史） / `provisional`（検討中・仮採用） / `idea`（アイディア） / `deprecated`（廃止）。`idea`・`deprecated` は自動リンクから除外。**※出力JSONの `layers.*.canonical` は「AI要約に対する人間由来の正本テキストか（正本性）」であり、`canon_level`（作中の正史採用段階＝正史性）とは別軸です** |
 | `status` | — | string | 画面表示用の状態ラベル（例：`正史確定`, `検討中`, `移行確認待ち`） |
 | `activity_status` | — | string | 任意の稼働状態ラベル（例：`現役`, `低活動`, `休止`） |
 | `categories` | — | string[] | `data/categories.md` に定義されたカテゴリIDの配列 |

@@ -39,6 +39,29 @@ const extraInfobox = entity.extra_infobox && typeof entity.extra_infobox === 'ob
   ? Object.entries(entity.extra_infobox)
   : [];
 
+function formatInfoboxValue(val) {
+  if (val === null || val === undefined) return '—';
+  if (Array.isArray(val)) {
+    return val.map((item) => formatInfoboxValue(item)).join('、');
+  }
+  if (typeof val === 'object') {
+    return Object.entries(val)
+      .map(([k, v]) => `${k}: ${formatInfoboxValue(v)}`)
+      .join(' / ');
+  }
+  return String(val);
+}
+
+function refLetter(idx) {
+  let n = idx;
+  let out = '';
+  do {
+    out = String.fromCharCode(97 + (n % 26)) + out;
+    n = Math.floor(n / 26) - 1;
+  } while (n >= 0);
+  return out;
+}
+
 const bodyKindLabel =
   entity.body_kind === 'article'
     ? 'Wiki記事（完成品）'
@@ -111,7 +134,7 @@ const bodyKindLabel =
         <tr><th>人口密度</th><td>{entity.density_per_km2} 人/km²</td></tr>
       )}
       {extraInfobox.map(([k, v]) => (
-        <tr><th>{k}</th><td>{String(v)}</td></tr>
+        <tr><th>{k}</th><td>{formatInfoboxValue(v)}</td></tr>
       ))}
       {entity.activity_status && (
         <tr><th>稼働状態</th><td>{entity.activity_status}</td></tr>
@@ -134,7 +157,7 @@ const bodyKindLabel =
   {entity.ai_summary_md && (
     <details class="ambox" data-layer="ai-summary" data-canonical="false">
       <summary>AI要約を表示（機械生成による案内補助・正本ではありません）</summary>
-      <p style="margin:0.45rem 0 0;">{entity.ai_summary_md}</p>
+      <div style="margin:0.45rem 0 0;" set:html={entity.ai_summary_html || entity.ai_summary_md} />
       <div class="ambox-meta">
         生成元: {entity.ai_summary_meta?.generated_by || 'external-llm'}
         {entity.ai_summary_meta?.generated_at && <> ／ 生成日: {entity.ai_summary_meta.generated_at}</>}
@@ -196,12 +219,29 @@ const bodyKindLabel =
         </p>
       )}
       <ol>
-        {entity.footnotes.map((fn) => (
-          <li id={`fn-${fn.num}`}>
-            <a href={`#fnref-${fn.num}`} aria-label="本文へ戻る">^</a>{' '}
-            <span set:html={fn.html || fn.text} />
-          </li>
-        ))}
+        {entity.footnotes.map((fn) => {
+          const refs = Array.isArray(fn.ref_ids) && fn.ref_ids.length > 0 ? fn.ref_ids : [`fnref-${fn.num}-1`];
+          return (
+            <li id={`fn-${fn.num}`}>
+              {refs.length === 1 ? (
+                <a href={`#${refs[0]}`} aria-label="本文へ戻る">^</a>
+              ) : (
+                <>
+                  ^
+                  {refs.map((rid, idx) => (
+                    <>
+                      {' '}
+                      <a href={`#${rid}`} aria-label={`本文の参照${idx + 1}へ戻る`}>
+                        <sup>{refLetter(idx)}</sup>
+                      </a>
+                    </>
+                  ))}
+                </>
+              )}{' '}
+              <span set:html={fn.html || fn.text} />
+            </li>
+          );
+        })}
       </ol>
       {siteConfig.rawLogGuideText && (
         <p style="margin:0.6rem 0 0; font-size:0.8rem; color:var(--mw-muted);">

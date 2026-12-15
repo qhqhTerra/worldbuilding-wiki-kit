@@ -47,7 +47,9 @@ const children = (category.child_ids || []).map((cid) => catMap[cid]).filter(Boo
           <a class={ent.has_article ? 'wiki-link' : 'wiki-link db-only-link'} href={`${base}/wiki/${ent.id}`}>
             {ent.name}
           </a>
-          <span style="color:var(--mw-muted);">（{ent.has_article ? 'Wiki記事' : 'DB登録のみ'}）</span>
+          <span style="color:var(--mw-muted);">
+            （{ent.body_kind === 'article' ? 'Wiki記事' : ent.body_kind === 'factsheet' ? 'DB整理シート' : 'DB登録のみ'}）
+          </span>
         </li>
       ))}
     </ul>

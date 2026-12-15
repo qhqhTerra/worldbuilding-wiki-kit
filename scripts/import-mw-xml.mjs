@@ -4,19 +4,19 @@
  *
  * Extracts ONLY:
  * 1. Latest revision wikitext + revision id (oldid) + revision timestamp (discards older revision diffs)
- * 2. Contributor edit counts (with IP anonymization) & CC BY-SA 4.0 attribution metadata
+ * 2. Contributor edit counts (anonymous判定は XML の <ip> 要素のみ) & CC BY-SA 4.0 attribution metadata
  * 3. Writes the CC citation entry + quoted_body snapshot at the bottom of meta.yaml's edit_history
  *
- * Guardrails:
+ * Safety guardrails:
+ * - Pre-checks ALL target entity folders before writing; aborts with collision list unless --force is passed.
+ * - Requires --forked-by explicitly (no dummy default).
  * - Never assigns --forked-by as primary_author; preserves original contributors in edit_history[import].
- * - Sets body_kind: factsheet until human/LLM cleanup completes via guides/mediawiki_to_data.md.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import yaml from 'js-yaml';
 import { XMLParser } from 'fast-xml-parser';
 
-const IP_RE = /^(\d{1,3}\.){3}\d{1,3}$|^[0-9a-fA-F:]+$/;
 const REDIRECT_RE = /^\s*#(REDIRECT|転送)\s*\[\[/i;
 const LICENSE_ALERT_RE = /(転載不可|無断転載|All Rights Reserved|CC BY-NC|非商用|独自ライセンス)/i;
 
@@ -28,8 +28,9 @@ function parseArgs(argv) {
     interwiki: '',
     sourceLicense: 'CC BY-SA 4.0',
     licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
-    forkedBy: 'user_alpha',
+    forkedBy: '',
     outDir: path.join('data', 'entities'),
+    force: false,
   };
 
   for (let i = 0; i < argv.length; i++) {
@@ -39,8 +40,9 @@ function parseArgs(argv) {
     else if (a === '--interwiki') args.interwiki = argv[++i] || '';
     else if (a === '--source-license') args.sourceLicense = argv[++i] || 'CC BY-SA 4.0';
     else if (a === '--license-url') args.licenseUrl = argv[++i] || args.licenseUrl;
-    else if (a === '--forked-by') args.forkedBy = argv[++i] || 'user_alpha';
+    else if (a === '--forked-by') args.forkedBy = argv[++i] || '';
     else if (a === '--out-dir') args.outDir = argv[++i] || args.outDir;
+    else if (a === '--force') args.force = true;
     else if (!a.startsWith('--') && !args.xmlPath) args.xmlPath = a;
   }
   return args;
@@ -64,14 +66,17 @@ function extractTextValue(node) {
 
 function main() {
   const args = parseArgs(process.argv.slice(2));
-  if (!args.xmlPath || (!args.interwiki && (!args.sourceWiki || !args.baseUrl))) {
+  if (!args.xmlPath || !args.forkedBy || (!args.interwiki && (!args.sourceWiki || !args.baseUrl))) {
     console.error(
-      'Usage: node scripts/import-mw-xml.mjs <export.xml> [--interwiki prefix | --source-wiki "OldWiki" --base-url "https://example.org/wiki/"] [--source-license "CC BY-SA 4.0"] [--forked-by user_alpha]'
+      'Usage: node scripts/import-mw-xml.mjs <export.xml> --forked-by <editor_id> [--interwiki prefix | --source-wiki "OldWiki" --base-url "https://example.org/wiki/"] [--source-license "CC BY-SA 4.0"] [--out-dir data/entities] [--force]'
     );
+    if (!args.forkedBy) {
+      console.error('Error: --forked-by is required (e.g., --forked-by hogehoge).');
+    }
     process.exit(1);
   }
 
-  const xmlText = fs.readFileSync(args.xmlPath, 'utf-8');
+  const xmlText = fs.readFileSync(args.xmlPath, 'utf-8').replace(/^\uFEFF/, '');
   const parser = new XMLParser({
     ignoreAttributes: false,
     parseTagValue: false,
@@ -80,12 +85,10 @@ function main() {
   const doc = parser.parse(xmlText);
   const pages = asArray(doc?.mediawiki?.page);
 
-  fs.mkdirSync(args.outDir, { recursive: true });
   const today = new Date().toISOString().slice(0, 10);
-
-  let imported = 0;
-  let skippedRedirects = 0;
   const usedIds = new Set();
+  const plannedWrites = [];
+  let skippedRedirects = 0;
 
   pages.forEach((page, index) => {
     const ns = String(page?.ns ?? '0').trim();
@@ -106,11 +109,13 @@ function main() {
     for (const rev of revisions) {
       const contrib = rev?.contributor;
       if (contrib) {
+        // U2: Determine anonymous edits strictly by <ip> element presence; never misclassify <username>
+        const hasIpEl = contrib.ip !== undefined && contrib.ip !== null;
         const uname = extractTextValue(contrib.username).trim();
-        const ip = extractTextValue(contrib.ip).trim();
-        if (uname && !IP_RE.test(uname)) {
+        const ipVal = extractTextValue(contrib.ip).trim();
+        if (uname) {
           contributors.set(uname, (contributors.get(uname) || 0) + 1);
-        } else if (ip || uname) {
+        } else if (hasIpEl || ipVal) {
           anonEdits += 1;
         }
       }
@@ -142,8 +147,6 @@ function main() {
     usedIds.add(entityId);
 
     const folder = path.join(args.outDir, entityId);
-    fs.mkdirSync(folder, { recursive: true });
-
     const needsReview = LICENSE_ALERT_RE.test(latestText);
     const encodedTitle = encodeURIComponent(title.replace(/ /g, '_'));
     const directUrl = args.baseUrl ? `${args.baseUrl.replace(/\/+$/, '')}/${encodedTitle}` : null;
@@ -203,12 +206,30 @@ function main() {
       '',
     ].join('\n');
 
-    fs.writeFileSync(path.join(folder, 'meta.yaml'), yaml.dump(meta, { lineWidth: -1 }), 'utf-8');
-    fs.writeFileSync(path.join(folder, 'body.md'), bodyWithFrontmatter, 'utf-8');
-    imported += 1;
+    plannedWrites.push({ entityId, title, folder, meta, bodyWithFrontmatter });
   });
 
-  console.log(`Imported ${imported} pages into ${args.outDir} (skipped ${skippedRedirects} redirects).`);
+  // U1: Pre-check all target folders before writing anything
+  if (!args.force) {
+    const collisions = plannedWrites.filter((p) => fs.existsSync(p.folder));
+    if (collisions.length > 0) {
+      console.error('Error: Existing entity folder(s) detected. Aborting without writing any files.');
+      for (const c of collisions) {
+        console.error(`  - ${c.folder} (source page: "${c.title}")`);
+      }
+      console.error('Pass --force if you intentionally want to overwrite existing folders.');
+      process.exit(1);
+    }
+  }
+
+  fs.mkdirSync(args.outDir, { recursive: true });
+  for (const item of plannedWrites) {
+    fs.mkdirSync(item.folder, { recursive: true });
+    fs.writeFileSync(path.join(item.folder, 'meta.yaml'), yaml.dump(item.meta, { lineWidth: -1 }), 'utf-8');
+    fs.writeFileSync(path.join(item.folder, 'body.md'), item.bodyWithFrontmatter, 'utf-8');
+  }
+
+  console.log(`Imported ${plannedWrites.length} pages into ${args.outDir} (skipped ${skippedRedirects} redirects).`);
 }
 
 main();

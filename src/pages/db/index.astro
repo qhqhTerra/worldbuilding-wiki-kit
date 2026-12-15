@@ -4,6 +4,7 @@ import db from '../../generated/db.json';
 
 const base = db.base_prefix || '';
 const regions = [...new Set(db.entities.map((e) => e.region).filter(Boolean))];
+const eras = [...new Set(db.entities.map((e) => e.era).filter(Boolean))];
 const types = [...new Set(db.entities.map((e) => e.type).filter(Boolean))];
 
 function formatHighlights(e) {
@@ -16,7 +17,12 @@ function formatHighlights(e) {
   }
   if (e.extra_infobox && typeof e.extra_infobox === 'object') {
     for (const [k, v] of Object.entries(e.extra_infobox).slice(0, 2)) {
-      parts.push(`${k}: ${v}`);
+      const formatted = Array.isArray(v)
+        ? v.join('、')
+        : v && typeof v === 'object'
+          ? Object.entries(v).map(([ik, iv]) => `${ik}: ${iv}`).join(' / ')
+          : String(v);
+      parts.push(`${k}: ${formatted}`);
     }
   }
   return parts.length > 0 ? parts.join(' ／ ') : '—';
@@ -27,7 +33,7 @@ function formatHighlights(e) {
   <p class="mw-site-sub">Wiki記事（完成品）・DB整理シート・未記事化レコードを含む全エンティティ一覧</p>
 
   <div class="db-controls">
-    <input id="q" type="search" placeholder="名称・別名・旧称・地域・属性・追記で検索..." style="min-width:260px;" />
+    <input id="q" type="search" placeholder="名称・別名・旧称・地域・時代・属性・追記で検索..." style="min-width:260px;" />
     <select id="filter-state">
       <option value="">層・状態：すべて</option>
       <option value="article">Wiki記事（完成品）のみ</option>
@@ -41,6 +47,10 @@ function formatHighlights(e) {
     <select id="filter-region">
       <option value="">地域：すべて</option>
       {regions.map((r) => <option value={r}>{r}</option>)}
+    </select>
+    <select id="filter-era">
+      <option value="">時代：すべて</option>
+      {eras.map((er) => <option value={er}>{er}</option>)}
     </select>
     <select id="sort-by">
       <option value="state">並べ替え：完成品Wiki記事優先</option>
@@ -73,6 +83,7 @@ function formatHighlights(e) {
           ...(e.deprecated_aliases || []),
           e.type || '',
           e.region || '',
+          e.era || '',
           e.capital || '',
           e.government || '',
           extraText,
@@ -92,6 +103,7 @@ function formatHighlights(e) {
             data-state={e.body_kind}
             data-type={e.type || ''}
             data-region={e.region || ''}
+            data-era={e.era || ''}
             data-name={e.name}
           >
             <td>
@@ -122,6 +134,7 @@ function formatHighlights(e) {
     const st = document.getElementById('filter-state');
     const tp = document.getElementById('filter-type');
     const rg = document.getElementById('filter-region');
+    const er = document.getElementById('filter-era');
     const sb = document.getElementById('sort-by');
     const tbody = document.getElementById('db-rows');
 
@@ -132,6 +145,7 @@ function formatHighlights(e) {
       const sVal = st.value;
       const tVal = tp.value;
       const rVal = rg.value;
+      const eVal = er.value;
       const rows = Array.from(tbody.querySelectorAll('tr'));
 
       rows.sort((a, b) => {
@@ -152,7 +166,8 @@ function formatHighlights(e) {
         const okSt = !sVal || tr.dataset.state === sVal;
         const okTp = !tVal || tr.dataset.type === tVal;
         const okRg = !rVal || tr.dataset.region === rVal;
-        tr.style.display = okKw && okSt && okTp && okRg ? '' : 'none';
+        const okEr = !eVal || tr.dataset.era === eVal;
+        tr.style.display = okKw && okSt && okTp && okRg && okEr ? '' : 'none';
         tbody.appendChild(tr);
       });
     }
@@ -161,6 +176,7 @@ function formatHighlights(e) {
     st.addEventListener('change', updateTable);
     tp.addEventListener('change', updateTable);
     rg.addEventListener('change', updateTable);
+    er.addEventListener('change', updateTable);
     sb.addEventListener('change', updateTable);
     updateTable();
   </script>

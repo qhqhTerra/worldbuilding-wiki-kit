@@ -31,16 +31,30 @@ fs.mkdirSync(GEN_DIR, { recursive: true });
 fs.mkdirSync(PUBLIC_DIR, { recursive: true });
 fs.mkdirSync(API_WIKI_DIR, { recursive: true });
 
-function readTextIfExists(filePath) {
-  return fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf-8') : null;
+function stripBom(text) {
+  return text ? text.replace(/^\uFEFF/, '') : text;
 }
 
-function parseFrontmatter(text) {
+function readTextIfExists(filePath) {
+  return fs.existsSync(filePath) ? stripBom(fs.readFileSync(filePath, 'utf-8')) : null;
+}
+
+function loadYamlSafe(text, fileLabel) {
+  if (!text) return {};
+  try {
+    return yaml.load(stripBom(text), { filename: fileLabel }) || {};
+  } catch (err) {
+    console.error(`[ERROR] YAML parse failed in ${fileLabel}: ${err.message}`);
+    process.exit(1);
+  }
+}
+
+function parseFrontmatter(text, fileLabel = '<frontmatter>') {
   if (!text) return { meta: {}, body: '' };
-  const normalized = text.replace(/\r\n/g, '\n');
+  const normalized = stripBom(text).replace(/\r\n/g, '\n');
   const match = normalized.match(/^---\s*\n([\s\S]*?)\n---\s*\n?([\s\S]*)$/);
   if (match) {
-    const meta = yaml.load(match[1]) || {};
+    const meta = loadYamlSafe(match[1], fileLabel);
     return { meta, body: match[2].trim() };
   }
   return { meta: {}, body: normalized.trim() };
@@ -59,37 +73,72 @@ function escapeRegex(str) {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function extractAndResolveFootnotes(mdBody) {
+function sanitizeHref(url) {
+  if (!url) return null;
+  const trimmed = String(url).trim();
+  if (/^(https?:\/\/|\/|#)/i.test(trimmed)) return trimmed;
+  return null;
+}
+
+/**
+ * Extract Markdown footnotes with:
+ * - Duplicate definition detection (different text for same key -> warning)
+ * - Undefined reference detection (warning)
+ * - Unused definition detection (warning)
+ * - Unique fnref IDs per occurrence (fnref-<num>-<occ>) & MediaWiki-style back-refs
+ */
+function extractAndResolveFootnotes(mdBody, entityId, warnings) {
   const defs = new Map();
   const bodyLines = [];
   for (const line of mdBody.split('\n')) {
     const defMatch = line.match(/^\[\^([^\]]+)\]:\s*(.+)$/);
     if (defMatch) {
-      defs.set(defMatch[1].trim(), defMatch[2].trim());
+      const key = defMatch[1].trim();
+      const val = defMatch[2].trim();
+      if (defs.has(key) && defs.get(key) !== val) {
+        warnings.push(`[WARN] Entity "${entityId}" has duplicate footnote definition with different content for "[^${key}]".`);
+      }
+      defs.set(key, val);
     } else {
       bodyLines.push(line);
     }
   }
 
   const orderedFootnotes = [];
-  const keyToIndex = new Map();
+  const keyToFootnote = new Map();
+  const usedKeys = new Set();
 
   const replacedMd = bodyLines.join('\n').replace(/\[\^([^\]]+)\]/g, (full, rawKey) => {
     const key = rawKey.trim();
-    if (!defs.has(key)) return full;
-    if (!keyToIndex.has(key)) {
+    if (!defs.has(key)) {
+      warnings.push(`[WARN] Entity "${entityId}" references undefined footnote "[^${key}]".`);
+      return full;
+    }
+    usedKeys.add(key);
+    let fnObj = keyToFootnote.get(key);
+    if (!fnObj) {
       const num = orderedFootnotes.length + 1;
-      keyToIndex.set(key, num);
-      orderedFootnotes.push({
+      fnObj = {
         num,
         key,
         text: defs.get(key),
         html: marked.parseInline(defs.get(key)),
-      });
+        ref_ids: [],
+      };
+      keyToFootnote.set(key, fnObj);
+      orderedFootnotes.push(fnObj);
     }
-    const num = keyToIndex.get(key);
-    return `<sup class="fn-ref" id="fnref-${num}"><a href="#fn-${num}">[${num}]</a></sup>`;
+    const occ = fnObj.ref_ids.length + 1;
+    const refId = `fnref-${fnObj.num}-${occ}`;
+    fnObj.ref_ids.push(refId);
+    return `<sup class="fn-ref" id="${refId}"><a href="#fn-${fnObj.num}">[${fnObj.num}]</a></sup>`;
   });
+
+  for (const key of defs.keys()) {
+    if (!usedKeys.has(key)) {
+      warnings.push(`[WARN] Entity "${entityId}" defines unused footnote "[^${key}]".`);
+    }
+  }
 
   return { md: replacedMd, footnotes: orderedFootnotes };
 }
@@ -107,7 +156,7 @@ function convertReviewTags(mdBody) {
 
 function parseCategoriesMarkdown(mdText, warnings) {
   if (!mdText) return { categories: [], rootIds: [] };
-  const { body } = parseFrontmatter(mdText);
+  const { body } = parseFrontmatter(mdText, 'data/categories.md');
   const cleaned = body.replace(/<!--[\s\S]*?-->/g, '');
   const lines = cleaned.split('\n');
 
@@ -213,7 +262,7 @@ function resolveInterwikiUserUrl(prefix, username, interwikiPrefixes) {
   return entry.user_url.replace('$1', encoded);
 }
 
-function resolveExplicitLinks(mdBody, selfId, lookupMap, interwikiPrefixes, basePrefix) {
+function resolveExplicitLinks(mdBody, selfId, lookupMap, interwikiPrefixes, basePrefix, warnings) {
   const explicitLinkedIds = new Set();
   const resolved = mdBody.replace(/\[\[([^\]|]+?)(?:\|([^\]]+?))?\]\]/g, (full, rawTarget, rawLabel) => {
     const targetKey = rawTarget.trim();
@@ -223,14 +272,16 @@ function resolveExplicitLinks(mdBody, selfId, lookupMap, interwikiPrefixes, base
     if (iwMatch && interwikiPrefixes[iwMatch[1]]) {
       const iwPrefix = iwMatch[1];
       const iwPage = iwMatch[2].trim();
-      const iwUrl = resolveInterwikiUrl(iwPrefix, iwPage, interwikiPrefixes);
+      const iwUrl = sanitizeHref(resolveInterwikiUrl(iwPrefix, iwPage, interwikiPrefixes));
       const iwLabel = rawLabel ? rawLabel.trim() : iwPage;
       const iwName = interwikiPrefixes[iwPrefix].name || iwPrefix;
+      if (!iwUrl) return escapeHtml(iwLabel);
       return `<a class="interwiki-link" href="${escapeHtml(iwUrl)}" title="${escapeHtml(iwName)}: ${escapeHtml(iwPage)}" rel="noopener noreferrer">${escapeHtml(iwLabel)}</a>`;
     }
 
     const info = lookupMap.get(targetKey);
     if (!info) {
+      warnings.push(`[WARN] Entity "${selfId}" contains unresolved explicit link "[[${targetKey}]]".`);
       return `<a class="stub-link" href="${basePrefix}/stubs/" title="未登録のリンク先（未作成語一覧へ）: ${escapeHtml(targetKey)}">${escapeHtml(label)}</a>`;
     }
     if (info.target_id === selfId) return escapeHtml(label);
@@ -349,8 +400,8 @@ function main() {
   }
   const absoluteBase = `${siteOrigin}${basePrefix}`;
 
-  // 1. Authors registry (Discord ID / nickname lookup table) + optional self-submitted profiles
-  const authorsRaw = yaml.load(readTextIfExists(path.join(DATA_DIR, 'authors.yaml')) || '') || {};
+  // 1. Authors registry + optional self-submitted profiles
+  const authorsRaw = loadYamlSafe(readTextIfExists(path.join(DATA_DIR, 'authors.yaml')), 'data/authors.yaml');
   const authorsBase = Array.isArray(authorsRaw.authors) ? authorsRaw.authors : [];
 
   const profileDocs = new Map();
@@ -358,14 +409,14 @@ function main() {
     for (const fname of fs.readdirSync(PROFILES_DIR).sort()) {
       if (!fname.endsWith('.md')) continue;
       const idFromName = fname.slice(0, -3);
+      const relLabel = `data/profiles/${fname}`;
       const raw = readTextIfExists(path.join(PROFILES_DIR, fname));
-      const { meta, body } = parseFrontmatter(raw);
+      const { meta, body } = parseFrontmatter(raw, relLabel);
       const pid = meta.id || idFromName;
       profileDocs.set(pid, { meta, body, html: body ? marked.parse(body) : '' });
     }
   }
 
-  // Merge authors.yaml entries and standalone data/profiles/<id>.md entries
   const authorsById = new Map();
   for (const a of authorsBase) {
     if (!a || !a.id) continue;
@@ -396,12 +447,28 @@ function main() {
         .map((s) => String(s))
     );
 
+    const rawLinks = Array.isArray(pdoc?.meta?.links)
+      ? pdoc.meta.links
+      : Array.isArray(a.links)
+        ? a.links
+        : [];
+    const safeLinks = rawLinks
+      .map((lk) => {
+        const safe = sanitizeHref(lk?.url);
+        if (!safe) {
+          warnings.push(`[WARN] Author "${a.id}" has rejected unsafe link URL: "${lk?.url || ''}"`);
+          return null;
+        }
+        return { label: lk.label || safe, url: safe };
+      })
+      .filter(Boolean);
+
     return {
       ...a,
       display_name: pdoc?.meta?.display_name || a.display_name || a.id,
       role: pdoc?.meta?.role || a.role || '',
       namespace_label: pdoc?.meta?.namespace_label || a.namespace_label || null,
-      links: Array.isArray(pdoc?.meta?.links) ? pdoc.meta.links : Array.isArray(a.links) ? a.links : [],
+      links: safeLinks,
       has_profile_page: hasProfilePage,
       profile_md: pdoc?.body || '',
       profile_html: pdoc?.html || '',
@@ -410,23 +477,15 @@ function main() {
     };
   });
 
-  // Lookup map from any registered ID / display_name / match_name to author record
-  const authorLookup = new Map();
-  for (const a of authors) {
-    for (const k of a.match_keys) {
-      if (!authorLookup.has(k)) authorLookup.set(k, a);
-    }
-  }
-
   // 1b. Interwiki prefixes
-  const interwikiRaw = yaml.load(readTextIfExists(path.join(DATA_DIR, 'interwiki.yaml')) || '') || {};
+  const interwikiRaw = loadYamlSafe(readTextIfExists(path.join(DATA_DIR, 'interwiki.yaml')), 'data/interwiki.yaml');
   const interwikiPrefixes =
     interwikiRaw && typeof interwikiRaw.prefixes === 'object' && interwikiRaw.prefixes
       ? interwikiRaw.prefixes
       : {};
 
   // 2. Stubs
-  const stubsRaw = yaml.load(readTextIfExists(path.join(DATA_DIR, 'stubs.yaml')) || '') || {};
+  const stubsRaw = loadYamlSafe(readTextIfExists(path.join(DATA_DIR, 'stubs.yaml')), 'data/stubs.yaml');
   const stubs = (Array.isArray(stubsRaw.stubs) ? stubsRaw.stubs : []).map((s) => ({
     ...s,
     mentioned_in: [],
@@ -438,7 +497,7 @@ function main() {
   const { categories, rootIds: categoryRootIds } = parseCategoriesMarkdown(categoriesMd, warnings);
   const categoryMap = new Map(categories.map((c) => [c.id, c]));
 
-  // 4. Entities (plain string author names allowed without warning)
+  // 4. Entities
   const entities = [];
   const seenEntityIds = new Set();
 
@@ -451,16 +510,20 @@ function main() {
 
     for (const folderName of folders) {
       const folderPath = path.join(ENTITIES_DIR, folderName);
+      const metaRel = `data/entities/${folderName}/meta.yaml`;
       const metaText = readTextIfExists(path.join(folderPath, 'meta.yaml'));
       if (!metaText) {
         warnings.push(`[WARN] Skipping folder without meta.yaml: data/entities/${folderName}`);
         continue;
       }
 
-      const meta = yaml.load(metaText) || {};
+      const meta = loadYamlSafe(metaText, metaRel);
       if (!meta.id || !meta.name) {
-        errors.push(`[ERROR] data/entities/${folderName}/meta.yaml requires "id" and "name".`);
+        errors.push(`[ERROR] ${metaRel} requires "id" and "name".`);
         continue;
+      }
+      if (meta.id !== folderName) {
+        warnings.push(`[WARN] Folder name "${folderName}" does not match meta.yaml id "${meta.id}" (${metaRel}).`);
       }
       if (seenEntityIds.has(meta.id)) {
         errors.push(`[ERROR] Duplicate entity id "${meta.id}" in folder "${folderName}".`);
@@ -468,11 +531,14 @@ function main() {
       }
       seenEntityIds.add(meta.id);
 
+      const bodyRel = `data/entities/${folderName}/body.md`;
       const bodyRawText = readTextIfExists(path.join(folderPath, 'body.md'));
-      const { meta: bodyMeta, body: bodyMd } = parseFrontmatter(bodyRawText);
+      const { meta: bodyMeta, body: bodyMd } = parseFrontmatter(bodyRawText, bodyRel);
 
+      const aiRel = `data/entities/${folderName}/ai_summary.md`;
       const aiRawText = readTextIfExists(path.join(folderPath, 'ai_summary.md'));
-      const { meta: aiMeta, body: aiBody } = parseFrontmatter(aiRawText);
+      const { meta: aiMeta, body: aiBody } = parseFrontmatter(aiRawText, aiRel);
+      const aiHtml = aiBody ? marked.parse(aiBody) : '';
 
       const addenda = Array.isArray(meta.addenda) ? meta.addenda : [];
       const contributors = Array.isArray(meta.contributors) ? meta.contributors : [];
@@ -494,12 +560,16 @@ function main() {
             );
           }
         }
+        if (entry.source_url) entry.source_url = sanitizeHref(entry.source_url);
+        if (entry.source_permalink) entry.source_permalink = sanitizeHref(entry.source_permalink);
+        if (entry.license_url) entry.license_url = sanitizeHref(entry.license_url);
         if (Array.isArray(entry.original_contributors)) {
           entry.original_contributors = entry.original_contributors.map((oc) => ({
             ...oc,
-            user_url:
+            user_url: sanitizeHref(
               oc.user_url ||
-              (entry.interwiki ? resolveInterwikiUserUrl(entry.interwiki, oc.name, interwikiPrefixes) : null),
+                (entry.interwiki ? resolveInterwikiUserUrl(entry.interwiki, oc.name, interwikiPrefixes) : null)
+            ),
           }));
         }
         return entry;
@@ -513,18 +583,25 @@ function main() {
           kind: 'import',
           summary: im.modification_note || '外部Wikiからの引用・改変',
           source_wiki: im.source_wiki || '',
-          source_url: im.source_url || '',
+          source_url: sanitizeHref(im.source_url) || '',
           source_revision_id: im.source_revision_id || null,
           source_revision_timestamp: im.source_revision_timestamp || null,
-          source_permalink: im.source_permalink || null,
+          source_permalink: sanitizeHref(im.source_permalink) || null,
           source_license: im.source_license || im.license || 'CC BY-SA 4.0',
           license: im.license || 'CC BY-SA 4.0',
-          license_url: im.license_url || siteConfig.contentLicenseUrl,
+          license_url: sanitizeHref(im.license_url) || siteConfig.contentLicenseUrl,
           needs_license_review: Boolean(im.needs_license_review),
           original_contributors: Array.isArray(im.original_contributors) ? im.original_contributors : [],
           quoted_body: im.quoted_body || null,
         });
       }
+
+      const provenance = meta.provenance
+        ? {
+            ...meta.provenance,
+            source_channel_url: sanitizeHref(meta.provenance.source_channel_url),
+          }
+        : null;
 
       const deprecatedNotes = Array.isArray(meta.deprecated_notes) ? meta.deprecated_notes : [];
       const ideas = Array.isArray(meta.ideas) ? meta.ideas : [];
@@ -542,6 +619,7 @@ function main() {
 
       entities.push({
         ...meta,
+        provenance,
         canon_level: canonLevel,
         body_kind: bodyKind,
         aliases: Array.isArray(meta.aliases) ? meta.aliases : [],
@@ -563,6 +641,7 @@ function main() {
         review_items: [],
         ai_summary_meta: aiMeta,
         ai_summary_md: aiBody,
+        ai_summary_html: aiHtml,
         density_per_km2: density,
         sub_articles: [],
         backlinks: [],
@@ -581,12 +660,16 @@ function main() {
   // 5. Parent-child & category memberships
   const uncategorizedEntities = [];
   for (const e of entities) {
-    if (e.parent_id && entityMap.has(e.parent_id)) {
-      entityMap.get(e.parent_id).sub_articles.push({
-        id: e.id,
-        name: e.name,
-        section_slot: e.section_slot || '',
-      });
+    if (e.parent_id) {
+      if (entityMap.has(e.parent_id)) {
+        entityMap.get(e.parent_id).sub_articles.push({
+          id: e.id,
+          name: e.name,
+          section_slot: e.section_slot || '',
+        });
+      } else {
+        warnings.push(`[WARN] Entity "${e.id}" references undefined parent_id "${e.parent_id}".`);
+      }
     }
 
     let validCatCount = 0;
@@ -621,7 +704,7 @@ function main() {
     }
   }
 
-  // 6. Link dictionaries
+  // 6. Link dictionaries (U5: prioritize entities over stubs; warn on promoted stubs)
   const explicitLookup = new Map();
   const autoTerms = [];
   const seenAutoTerms = new Map();
@@ -665,10 +748,29 @@ function main() {
       is_stub: true,
       note: s.note || '',
     };
-    explicitLookup.set(s.id, info);
+    if (explicitLookup.has(s.id)) {
+      const existing = explicitLookup.get(s.id);
+      if (!existing.is_stub) {
+        warnings.push(
+          `[WARN] Stub "${s.id}" (${s.name}) collides with existing entity "${existing.target_id}" (entity takes priority; consider removing from stubs.yaml).`
+        );
+      }
+    } else {
+      explicitLookup.set(s.id, info);
+    }
+
     for (const term of [s.name, ...(s.aliases || [])]) {
       if (!term) continue;
-      if (!explicitLookup.has(term)) explicitLookup.set(term, info);
+      if (explicitLookup.has(term)) {
+        const existing = explicitLookup.get(term);
+        if (!existing.is_stub && existing.target_id !== s.id) {
+          warnings.push(
+            `[WARN] Stub term "${term}" (${s.id}) is already covered by entity "${existing.target_id}" (entity takes priority).`
+          );
+        }
+      } else {
+        explicitLookup.set(term, info);
+      }
       if (!seenAutoTerms.has(term)) {
         seenAutoTerms.set(term, s.id);
         autoTerms.push({ term, ...info });
@@ -681,14 +783,15 @@ function main() {
   // 7. Convert Markdown, footnotes, review tags, links, TOC, backlinks
   for (const e of entities) {
     if (e.has_article) {
-      const { md: withFootnotes, footnotes } = extractAndResolveFootnotes(e.body_md);
+      const { md: withFootnotes, footnotes } = extractAndResolveFootnotes(e.body_md, e.id, warnings);
       const { md: withReviewTags, reviewItems } = convertReviewTags(withFootnotes);
       const { md: withExplicit, explicitLinkedIds } = resolveExplicitLinks(
         withReviewTags,
         e.id,
         explicitLookup,
         interwikiPrefixes,
-        basePrefix
+        basePrefix,
+        warnings
       );
       const rawHtml = marked.parse(withExplicit);
       const { html: withIds, toc } = addHeadingIdsAndExtractToc(rawHtml);
@@ -743,7 +846,7 @@ function main() {
     }
   }
 
-  // 8. Author contribution profiles (matching by match_keys)
+  // 8. Author contribution profiles
   const authorProfiles = authors.map((a) => {
     const keys = new Set(a.match_keys);
     const authored = entities
@@ -936,7 +1039,7 @@ function main() {
   }
   fs.writeFileSync(path.join(PUBLIC_DIR, 'category-report.md'), reportLines.join('\n') + '\n', 'utf-8');
 
-  // 12. Write public/llms.txt
+  // 12. Write public/llms.txt (U14: clarify canonical vs canon_level)
   const completedArticles = entities.filter((e) => e.body_kind === 'article');
   const dbSheetsAndRecords = entities.filter((e) => e.body_kind !== 'article');
 
@@ -945,6 +1048,7 @@ function main() {
     '',
     `> ${siteConfig.siteSubtitle}`,
     '> 優先参照順位: ①完成品Wiki記事（没案・未確定メモを分離済み） ＞ ②データベース整理シート・未記事化レコード ＞ ③非正本（AI要約・未確定アイディア・旧設定）。',
+    '> 用語区別: JSON の `layers.*.canonical` は「AI要約に対する人間由来の正本テキストか（正本性）」を示し、`canon_level` は「作中の正史採用段階（canonical / provisional / idea / deprecated：正史性）」を示します。',
     `> コンテンツライセンス: ${siteConfig.contentLicenseName} (${siteConfig.contentLicenseUrl})`,
     '',
     '## 機械可読データ・探索導線',
