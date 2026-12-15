@@ -1,0 +1,24 @@
+id: betaland
+code: C2
+type: country
+name: ベータランド王国
+aliases: ["ベータランド"]
+deprecated_aliases: ["旧ベータ帝国"]
+link_mode: auto
+canon_level: canonical
+status: 正史確定
+categories: [beta_nations, nations]
+region: ベータ大陸
+era: 現代
+government: 立憲君主制
+capital: ベータ王都
+population: 18500000
+area_km2: 1100000
+primary_author: hogehoge
+contributors:
+  - { author: hogehoge, role: "整理" }
+edit_history:
+  - { date: "2026-12-16", editor: hogehoge, summary: "ダミーDB整理シートとして配置" }
+reviewed_by: hogehoge
+reviewed_at: "2026-12-16"
+addenda: []

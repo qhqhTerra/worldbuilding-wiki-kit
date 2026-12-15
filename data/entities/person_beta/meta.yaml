@@ -1,0 +1,19 @@
+id: person_beta
+type: person
+name: ベータ・サンプル三世
+aliases: ["サンプル三世"]
+link_mode: auto
+canon_level: canonical
+status: 正史確定
+categories: [beta_people, people]
+region: ベータ大陸
+era: 現代
+extra_infobox:
+  所属: ベータランド王国
+  肩書: 現国王
+primary_author: hogehoge
+edit_history:
+  - { date: "2026-12-16", editor: hogehoge, summary: "ダミー人物のDB整理シートを作成" }
+reviewed_by: hogehoge
+reviewed_at: "2026-12-16"
+addenda: []

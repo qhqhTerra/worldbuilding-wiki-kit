@@ -1,0 +1,16 @@
+id: western_ocean
+type: sea
+name: 大西洋
+aliases: ["西の海"]
+link_mode: auto
+canon_level: canonical
+status: 正史確定
+categories: [seas]
+region: 外洋
+era: 現代
+primary_author: hogehoge
+edit_history:
+  - { date: "2026-12-16", editor: hogehoge, summary: "ダミー海洋記事を作成" }
+reviewed_by: hogehoge
+reviewed_at: "2026-12-16"
+addenda: []

@@ -1,30 +1,10 @@
-# Registry of important terms without an entity page yet (rendered as red links)
+# Registry of important terms without an entity page yet (rendered as red links -> /stubs/#<id>)
 stubs:
-  - id: northern_trade_league
-    name: 北方通商同盟
-    aliases: ["北方同盟"]
-    note: "ヴァレリア共和国と黒瀬自由市が中心となって設立された経済協力機構（未記事化・ダミー）。"
-  - id: yespea
-    name: イェスペア連合王国
-    aliases: ["イェスペア"]
-    note: "リゲニア州の現代の大国（G5）。フィロコンのメイン旧宗主国（未移行）。"
-  - id: erimus
-    name: エリムス諸島連合
-    aliases: ["エリムス"]
-    note: "リゲニア州の国家（441-419-443）。フィロコン黄色領域の旧宗主国（未移行）。"
-  - id: oak_isles
-    name: オークアイルズ王国
-    aliases: ["オークアイルズ"]
-    note: "北アヤリナ州の国家（115-101）。111（フェレディ諸島）の旧領有国（未移行）。"
-  - id: livonitia
-    name: リヴォニティア連合
+  - id: central_sea_treaty
+    name: 中央海通商条約
+    aliases: ["中央海条約"]
+    note: "アルファニア共和国・ベータランド王国・ガンマ自由市の間で締結されたとされるダミー条約（未作成語）。"
+  - id: delta_islands
+    name: デルタ諸島
     aliases: []
-    note: "北アヤリナ州の国家（116-102）。大フィロコンから分裂した後継国のひとつ（未移行）。"
-  - id: south_filokon
-    name: 南フィロコン共和国
-    aliases: ["南フィロコン"]
-    note: "北アヤリナ州の国家（106-107）。大フィロコンから分裂した後継国のひとつ（未移行）。"
-  - id: feredi
-    name: フェレディ諸島連邦共和国
-    aliases: ["フェレディ諸島"]
-    note: "北アヤリナ州の国家（111）。大フィロコンから分裂した後継国のひとつ（未移行）。"
+    note: "大東洋に点在するとされる架空の群島（未作成語）。"

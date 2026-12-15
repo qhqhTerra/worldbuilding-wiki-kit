@@ -1,0 +1,16 @@
+id: eastern_ocean
+type: sea
+name: 大東洋
+aliases: ["東の海"]
+link_mode: auto
+canon_level: canonical
+status: 正史確定
+categories: [seas]
+region: 外洋
+era: 現代
+primary_author: hogehoge
+edit_history:
+  - { date: "2026-12-16", editor: hogehoge, summary: "ダミー海洋のDB整理シートを作成" }
+reviewed_by: hogehoge
+reviewed_at: "2026-12-16"
+addenda: []

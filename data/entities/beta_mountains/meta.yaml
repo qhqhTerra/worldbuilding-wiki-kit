@@ -1,0 +1,21 @@
+id: beta_mountains
+type: landform
+name: ベータ山脈
+aliases: []
+parent_id: beta_continent
+section_slot: geography
+link_mode: auto
+canon_level: canonical
+status: 正史確定
+categories: [cat_beta_continent]
+region: ベータ大陸
+era: 現代
+extra_infobox:
+  種別: 山脈
+  最高峰: "ベータ峰（仮・4,800m）"
+primary_author: hogehoge
+edit_history:
+  - { date: "2026-12-16", editor: hogehoge, summary: "ダミー山脈記事を作成" }
+reviewed_by: hogehoge
+reviewed_at: "2026-12-16"
+addenda: []

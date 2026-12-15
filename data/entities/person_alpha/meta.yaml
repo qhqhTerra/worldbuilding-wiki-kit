@@ -1,0 +1,19 @@
+id: person_alpha
+type: person
+name: アルフ・テスト一世
+aliases: ["アルフ一世"]
+link_mode: auto
+canon_level: canonical
+status: 正史確定
+categories: [alpha_people, people]
+region: アルファ大陸
+era: 近代
+extra_infobox:
+  所属: アルファニア共和国
+  肩書: 初代大統領・憲法起草者
+primary_author: hogehoge
+edit_history:
+  - { date: "2026-12-16", editor: hogehoge, summary: "ダミー人物記事を作成" }
+reviewed_by: hogehoge
+reviewed_at: "2026-12-16"
+addenda: []

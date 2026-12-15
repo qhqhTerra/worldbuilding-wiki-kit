@@ -1,0 +1,25 @@
+id: person_gamma
+type: person
+name: ガンマ・ダミー
+aliases: []
+link_mode: auto
+canon_level: provisional
+status: 検討中
+categories: [gamma_people, people]
+region: アルファ大陸
+era: 現代
+extra_infobox:
+  所属: ガンマ自由市
+  肩書: 貿易商会代表
+primary_author: fugafuga
+reviewed_by: hogehoge
+reviewed_at: "2026-12-16"
+addenda:
+  - id: add_dummy_pg_01
+    date: "2026-12-16"
+    author: fugafuga
+    kind: 初期メモ
+    source: "ダミー設定メモ"
+    text: "ガンマ自由市を拠点に中央海交易を手掛けるダミー人物。アルファニア共和国とベータランド王国の仲介役（未記事化サンプル）。"
+    recorded_by: hogehoge
+    verified_by: hogehoge

@@ -1,0 +1,22 @@
+id: beta_river
+type: landform
+name: ベータ大河
+aliases: []
+parent_id: beta_continent
+section_slot: geography
+link_mode: auto
+canon_level: canonical
+status: 正史確定
+categories: [cat_beta_continent]
+region: ベータ大陸
+era: 現代
+extra_infobox:
+  種別: 河川
+  全長: "約2,400km"
+  河口: "中央海"
+primary_author: hogehoge
+edit_history:
+  - { date: "2026-12-16", editor: hogehoge, summary: "ダミー大河のDB整理シートを作成" }
+reviewed_by: hogehoge
+reviewed_at: "2026-12-16"
+addenda: []

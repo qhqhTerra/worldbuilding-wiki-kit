@@ -1,0 +1,54 @@
+id: alphania
+code: C1
+type: country
+name: アルファニア共和国
+aliases: ["アルファニア"]
+deprecated_aliases: ["旧アルファ国"]
+link_mode: auto
+canon_level: canonical
+status: 正史確定
+categories: [alpha_nations, nations]
+region: アルファ大陸
+era: 現代
+government: 共和制
+capital: アルファ市
+population: 12000000
+area_km2: 800000
+primary_author: hogehoge
+contributors:
+  - { author: hogehoge, role: "執筆" }
+  - { author: fugafuga, role: "設定協力" }
+edit_history:
+  - date: "2026-12-16"
+    editor: hogehoge
+    summary: "サンプル完成品Wiki記事として整備"
+  - date: "2026-12-15"
+    editor: hogehoge
+    kind: import
+    summary: "サンプル旧Wikiの版より CC BY-SA 4.0 に基づき引用（機能検証用ダミー）"
+    interwiki: example_mw
+    source_title: "アルファニア共和国"
+    source_revision_id: "1001"
+    source_revision_timestamp: "2026-12-10T00:00:00Z"
+    source_license: "CC BY-SA 4.0"
+    license: "CC BY-SA 4.0"
+    license_url: "https://creativecommons.org/licenses/by-sa/4.0/"
+    needs_license_review: false
+    original_contributors:
+      - { name: "DummyEditorA", edits: 5 }
+      - { name: "DummyEditorB", edits: 2 }
+    quoted_body: |
+      '''アルファニア共和国'''は、[[アルファ大陸]]の中央部を占める共和制国家である。
+      == 地理 ==
+      [[アルファ大河]]と[[アルファ平原]]を中心に発展した。
+reviewed_by: hogehoge
+reviewed_at: "2026-12-16"
+addenda:
+  - id: add_dummy_alpha_01
+    date: "2026-12-16"
+    author: fugafuga
+    kind: 設定追加
+    source: "ダミー議論メモ"
+    text: "中央海通商条約の原加盟国であり、ベータランド王国との定期航路を運航している。"
+    recorded_by: hogehoge
+    verified_by: hogehoge

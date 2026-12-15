@@ -1,0 +1,19 @@
+id: alpha_continent
+type: continent
+name: アルファ大陸
+aliases: ["西大陸"]
+link_mode: auto
+canon_level: canonical
+status: 正史確定
+categories: [cat_alpha_continent, continents_and_landforms]
+region: アルファ大陸
+era: 現代
+area_km2: 8500000
+primary_author: hogehoge
+contributors:
+  - { author: hogehoge, role: "執筆" }
+edit_history:
+  - { date: "2026-12-16", editor: hogehoge, summary: "ダミー大陸記事を作成" }
+reviewed_by: hogehoge
+reviewed_at: "2026-12-16"
+addenda: []

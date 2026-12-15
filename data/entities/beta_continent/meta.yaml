@@ -1,0 +1,19 @@
+id: beta_continent
+type: continent
+name: ベータ大陸
+aliases: ["東大陸"]
+link_mode: auto
+canon_level: canonical
+status: 正史確定
+categories: [cat_beta_continent, continents_and_landforms]
+region: ベータ大陸
+era: 現代
+area_km2: 9200000
+primary_author: hogehoge
+contributors:
+  - { author: hogehoge, role: "執筆" }
+edit_history:
+  - { date: "2026-12-16", editor: hogehoge, summary: "ダミー大陸記事を作成" }
+reviewed_by: hogehoge
+reviewed_at: "2026-12-16"
+addenda: []

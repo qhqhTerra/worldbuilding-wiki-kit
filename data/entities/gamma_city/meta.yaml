@@ -1,0 +1,27 @@
+id: gamma_city
+code: C3
+type: country
+name: ガンマ自由市
+aliases: ["ガンマ市"]
+link_mode: auto
+canon_level: provisional
+status: 検討中
+categories: [alpha_nations, nations]
+region: アルファ大陸
+era: 現代
+government: 自由都市
+capital: ガンマ港
+population: 950000
+area_km2: 1500
+primary_author: fugafuga
+reviewed_by: hogehoge
+reviewed_at: "2026-12-16"
+addenda:
+  - id: add_dummy_gamma_01
+    date: "2026-12-16"
+    author: fugafuga
+    kind: 初期メモ
+    source: "ダミー設定メモ"
+    text: "アルファ大河の河口に位置し、中央海交易の中継港として独立を保つ自由都市国家。代表的商人にガンマ・ダミーがいる。本文は未執筆（DB登録のみサンプル）。"
+    recorded_by: hogehoge
+    verified_by: hogehoge

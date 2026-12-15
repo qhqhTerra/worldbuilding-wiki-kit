@@ -1,18 +1,10 @@
-# Canonical author registry (used for attribution and contributor pages)
+# Author / contributor lookup registry (ID <-> display name / nicknames)
 authors:
-  - id: user_alpha
-    display_name: アルファ
-    former_names: ["Alpha_old"]
-    role: 運営・設定統括（ダミー）
-  - id: user_beta
-    display_name: ベータ
+  - id: hogehoge
+    display_name: ほげほげ
     former_names: []
-    role: 参加創作者（ダミー）
-  - id: iukinkra02
-    display_name: オガネソン
+    role: サンプル執筆者
+  - id: fugafuga
+    display_name: ふがふが
     former_names: []
-    role: 国家担当（フィロコン諸邦州連邦共和国 ほか）
-  - id: qhqhterra
-    display_name: タクタク・テラ
-    former_names: ["qhqh123"]
-    role: 運営・データベース整備責任者
+    role: サンプル協力者（自己紹介未提出）
