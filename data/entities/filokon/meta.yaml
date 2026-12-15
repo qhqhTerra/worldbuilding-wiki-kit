@@ -42,7 +42,7 @@ addenda: []
 
 provenance:
   source_platform: "Discord（素幌世界サーバー）"
-  source_channel: "#G1-フィロコン"
+  source_scope: "主に #G1-フィロコン、および創作雑談・会議フォーラム等の関連チャンネル"
   source_channel_url: null
   derived_from: ["soboro-01-ayarina"]
   upstream_origin: "[Googleドライブ/raw_export] 南北アヤリナ（7ch）＋現在の大国・コミュニティ（2026-12-08〜09取得）"

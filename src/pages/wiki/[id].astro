@@ -9,9 +9,30 @@ export function getStaticPaths() {
 
 const { entity } = Astro.props;
 const base = db.base_prefix || '';
-const authorMap = Object.fromEntries(db.authors.map((a) => [a.id, a]));
+
+// Build author lookup across id / display_name / match_keys
+const authorLookup = new Map();
+for (const a of db.authors) {
+  for (const k of a.match_keys || [a.id]) {
+    if (!authorLookup.has(k)) authorLookup.set(k, a);
+  }
+}
+
+function resolveAuthor(raw) {
+  if (!raw) return null;
+  const hit = authorLookup.get(String(raw));
+  if (hit) {
+    return {
+      label: hit.display_name,
+      href: hit.has_profile_page ? `${base}/authors/${hit.id}` : null,
+      id: hit.id,
+    };
+  }
+  return { label: String(raw), href: null, id: null };
+}
+
 const categoryMap = Object.fromEntries(db.categories.map((c) => [c.id, c]));
-const primary = entity.primary_author ? authorMap[entity.primary_author] : null;
+const primary = resolveAuthor(entity.primary_author);
 const parentEntity = entity.parent_id ? db.entities.find((x) => x.id === entity.parent_id) : null;
 const entityCategories = (entity.categories || []).map((cid) => categoryMap[cid]).filter(Boolean);
 const extraInfobox = entity.extra_infobox && typeof entity.extra_infobox === 'object'
@@ -47,10 +68,13 @@ const bodyKindLabel =
     ｜ 正史区分: {entity.status || entity.canon_level}
     {entity.activity_status && <> ｜ 稼働: {entity.activity_status}</>}
     {primary && (
-      <> ｜ 主担当: <a href={`${base}/authors/${primary.id}`}>{primary.display_name}</a></>
+      <>
+        {' '}｜ 主担当:{' '}
+        {primary.href ? <a href={primary.href}>{primary.label}</a> : <span>{primary.label}</span>}
+      </>
     )}
-    {!primary && entity.import_meta?.original_contributors?.length > 0 && (
-      <> ｜ 移行元編集者: {entity.import_meta.original_contributors.length}名（下部来歴参照）</>
+    {!primary && entity.edit_history?.some((h) => h.kind === 'import') && (
+      <> ｜ 外部Wiki引用記事（下部履歴参照）</>
     )}
   </p>
 
@@ -106,7 +130,7 @@ const bodyKindLabel =
     </div>
   )}
 
-  {/* Layer 1: AI Summary (non-canonical) */}
+  {/* Layer 1: AI Summary (optional, non-canonical) */}
   {entity.ai_summary_md && (
     <details class="ambox" data-layer="ai-summary" data-canonical="false">
       <summary>AI要約を表示（機械生成による案内補助・正本ではありません）</summary>
@@ -160,16 +184,13 @@ const bodyKindLabel =
     <section class="mw-clearfix mw-footnotes" id="references">
       <h2>出典・脚注</h2>
       {entity.provenance?.source_platform && (
-        <p style="margin:0.25rem 0 0.6rem; font-size:0.84rem;">
-          ※ 以下の出典スタンプ（<code>YY/MM/DD 発言者ID</code>）は、特記なき限り{' '}
-          <strong>
-            {entity.provenance.source_platform}
-            {entity.provenance.source_channel && ` ${entity.provenance.source_channel}`}
-          </strong>
+        <p style="margin:0.25rem 0 0.5rem; font-size:0.84rem;">
+          ※ 以下の出典スタンプ（<code>YY/MM/DD 発言者ID</code>）は、特記（<code>Drive:</code> 等）なき限り{' '}
+          <strong>{entity.provenance.source_platform}</strong>
+          {entity.provenance.source_scope && <>（{entity.provenance.source_scope}）</>}
+          {!entity.provenance.source_scope && entity.provenance.source_channel && <> <code>{entity.provenance.source_channel}</code></>}
           {entity.provenance.source_channel_url && (
-            <>
-              {' '}（<a href={entity.provenance.source_channel_url} rel="noopener noreferrer">元チャンネル ↗</a>）
-            </>
+            <>（<a href={entity.provenance.source_channel_url} rel="noopener noreferrer">主チャンネル ↗</a>）</>
           )}
           {' '}における発言記録です。
         </p>
@@ -182,6 +203,16 @@ const bodyKindLabel =
           </li>
         ))}
       </ol>
+      {siteConfig.rawLogGuideText && (
+        <p style="margin:0.6rem 0 0; font-size:0.8rem; color:var(--mw-muted);">
+          {siteConfig.rawLogGuideText}
+          {siteConfig.rawLogGuideUrl && (
+            <>
+              {' '}（<a href={siteConfig.rawLogGuideUrl} rel="noopener noreferrer">アーカイブ案内 ↗</a>）
+            </>
+          )}
+        </p>
+      )}
     </section>
   )}
 
@@ -191,12 +222,12 @@ const bodyKindLabel =
     {entity.addenda?.length > 0 ? (
       <ul>
         {entity.addenda.map((a) => {
-          const auth = authorMap[a.author];
+          const auth = resolveAuthor(a.author);
           return (
             <li style="margin-bottom:0.55rem;">
               <div>
                 <strong>{a.date}</strong>（
-                {auth ? <a href={`${base}/authors/${auth.id}`}>{auth.display_name}</a> : a.author}
+                {auth?.href ? <a href={auth.href}>{auth.label}</a> : (auth?.label || a.author)}
                 ・{a.kind}・出典: {a.source}）
               </div>
               <div>{a.text}</div>
@@ -212,14 +243,10 @@ const bodyKindLabel =
     )}
   </section>
 
-  {/* Separated Non-Canon DB Drawers: Ideas & Deprecated Notes (collapsed by default) */}
+  {/* Separated Non-Canon DB Drawers (optional if stored in meta.yaml) */}
   {(entity.ideas?.length > 0 || entity.deprecated_notes?.length > 0) && (
     <section class="mw-clearfix" data-layer="non-canon-db" data-canonical="false">
       <h2>データベース保管メモ（未確定アイディア・旧設定）</h2>
-      <p style="font-size:0.84rem; color:var(--mw-muted); margin-top:0;">
-        以下は正史本文から分離して保管している未確定案・撤回済み設定です。正史として確定扱いしないでください。
-      </p>
-
       {entity.ideas?.length > 0 && (
         <details class="mw-db-drawer">
           <summary>未確定の提案・検討中メモ（{entity.ideas.length}件）</summary>
@@ -234,7 +261,6 @@ const bodyKindLabel =
           </ul>
         </details>
       )}
-
       {entity.deprecated_notes?.length > 0 && (
         <details class="mw-db-drawer">
           <summary>変更・撤回された旧設定（{entity.deprecated_notes.length}件）</summary>
@@ -268,7 +294,7 @@ const bodyKindLabel =
 
   {/* MediaWiki-style Category bar at page bottom */}
   <div class="catlinks" aria-label="カテゴリ">
-    <a href={`${base}/categories/`}>カテゴリ</a>:
+    <a href={`${base}/categories/`}>{siteConfig.labels?.categoryNamespace || 'カテゴリ'}</a>:
     {entityCategories.length > 0 ? (
       <ul>
         {entityCategories.map((c) => (
@@ -288,11 +314,11 @@ const bodyKindLabel =
       <p style="margin:0.35rem 0;">
         関与者（クレジット）:{' '}
         {entity.contributors.map((c, idx) => {
-          const auth = authorMap[c.author];
+          const auth = resolveAuthor(c.author);
           return (
             <>
               {idx > 0 && '、'}
-              {auth ? <a href={`${base}/authors/${auth.id}`}>{auth.display_name}</a> : c.author}
+              {auth?.href ? <a href={auth.href}>{auth.label}</a> : (auth?.label || c.author)}
               {c.role && `（${c.role}）`}
             </>
           );
@@ -305,13 +331,13 @@ const bodyKindLabel =
         <summary style="cursor:pointer;">編集履歴・引用元を表示（{entity.edit_history.length}件）</summary>
         <ul style="margin:0.4rem 0 0; padding-left:1.25rem;">
           {entity.edit_history.map((h) => {
-            const ed = authorMap[h.editor];
+            const ed = resolveAuthor(h.editor);
             return (
               <li style="margin-bottom:0.5rem;">
                 <div>
                   <strong>{h.date}</strong>
                   {h.kind === 'import' && <span style="margin-left:0.35rem; font-weight:700; color:var(--mw-ink);">[引用・履歴継承]</span>}
-                  {' '}— {ed ? <a href={`${base}/authors/${ed.id}`}>{ed.display_name}</a> : (h.editor || '—')}: {h.summary}
+                  {' '}— {ed?.href ? <a href={ed.href}>{ed.label}</a> : (ed?.label || '—')}: {h.summary}
                 </div>
                 {h.kind === 'import' && (
                   <div style="margin:0.25rem 0 0 0.5rem; padding-left:0.65rem; border-left:2px solid var(--mw-border-light);">
@@ -332,7 +358,18 @@ const bodyKindLabel =
                     </div>
                     {h.original_contributors?.length > 0 && (
                       <div>
-                        元編集者: {h.original_contributors.map((c) => `${c.name}（${c.edits}回）`).join('、')}
+                        元編集者:{' '}
+                        {h.original_contributors.map((c, idx) => (
+                          <>
+                            {idx > 0 && '、'}
+                            {c.user_url ? (
+                              <a href={c.user_url} rel="noopener noreferrer">{c.name}</a>
+                            ) : (
+                              c.name
+                            )}
+                            （{c.edits}回）
+                          </>
+                        ))}
                       </div>
                     )}
                     <div>
@@ -360,9 +397,10 @@ const bodyKindLabel =
       <p style="margin:0.35rem 0;">
         データベース典拠:
         {entity.provenance.source_platform && <> {entity.provenance.source_platform}</>}
-        {entity.provenance.source_channel && <> <code>{entity.provenance.source_channel}</code></>}
+        {entity.provenance.source_scope && <>（{entity.provenance.source_scope}）</>}
+        {!entity.provenance.source_scope && entity.provenance.source_channel && <> <code>{entity.provenance.source_channel}</code></>}
         {entity.provenance.source_channel_url && (
-          <> (<a href={entity.provenance.source_channel_url} rel="noopener noreferrer">元チャンネル ↗</a>)</>
+          <> (<a href={entity.provenance.source_channel_url} rel="noopener noreferrer">主チャンネル ↗</a>)</>
         )}
         {entity.provenance.derived_from?.length > 0 && <> ／ 由来DB: {entity.provenance.derived_from.join(', ')}</>}
         {entity.provenance.upstream_origin && <> ／ 上流原本: {entity.provenance.upstream_origin}</>}

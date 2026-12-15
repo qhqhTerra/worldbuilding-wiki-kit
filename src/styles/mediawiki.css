@@ -73,7 +73,19 @@ a.db-only-link {
 .stub-link {
   color: var(--mw-link-red);
   border-bottom: 1px dotted var(--mw-link-red);
-  cursor: help;
+}
+
+a.stub-link {
+  color: var(--mw-link-red);
+  border-bottom: 1px dotted var(--mw-link-red);
+}
+
+a.stub-link:hover {
+  text-decoration: underline;
+}
+
+tr.stub-row:target td {
+  background: #fff8db;
 }
 
 /* Overall MediaWiki Vector shell */

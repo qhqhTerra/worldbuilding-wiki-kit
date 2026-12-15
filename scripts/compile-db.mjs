@@ -2,11 +2,12 @@
 /**
  * Deterministic DB Compiler (Node.js / zero LLM API calls)
  *
- * Reads data/ (authors.yaml, stubs.yaml, categories.md, entities/<id>/*) and outputs:
+ * Reads data/ (authors.yaml, profiles/*.md, interwiki.yaml, stubs.yaml, categories.md, entities/<id>/*)
+ * and outputs:
  * - src/generated/db.json          (for Astro static build)
  * - public/llms.txt                (AI agent index with full URLs & category tree)
- * - public/entities.json           (structured JSON with 3-layer separation)
- * - public/api/wiki/<id>.json      (per-entity machine-readable JSON)
+ * - public/entities.json           (structured JSON with 3-layer separation; omits quoted_body)
+ * - public/api/wiki/<id>.json      (per-entity machine-readable JSON; keeps full edit_history)
  * - public/category-report.md      (auto-generated membership report for humans & LLMs)
  */
 import fs from 'node:fs';
@@ -21,6 +22,7 @@ const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, '..');
 const DATA_DIR = path.join(ROOT, 'data');
 const ENTITIES_DIR = path.join(DATA_DIR, 'entities');
+const PROFILES_DIR = path.join(DATA_DIR, 'profiles');
 const GEN_DIR = path.join(ROOT, 'src', 'generated');
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const API_WIKI_DIR = path.join(PUBLIC_DIR, 'api', 'wiki');
@@ -57,9 +59,6 @@ function escapeRegex(str) {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/**
- * Minimal Markdown footnotes extractor: [^id] references & [^id]: text definitions
- */
 function extractAndResolveFootnotes(mdBody) {
   const defs = new Map();
   const bodyLines = [];
@@ -95,9 +94,6 @@ function extractAndResolveFootnotes(mdBody) {
   return { md: replacedMd, footnotes: orderedFootnotes };
 }
 
-/**
- * Convert inline [要検討: ...] / [要検討] / [未判定] markers into MediaWiki-style superscript tags
- */
 function convertReviewTags(mdBody) {
   const reviewItems = [];
   const converted = mdBody.replace(/`?\[(要検討|未判定)(?:[:：]\s*([^\]]+))?\]`?/g, (full, kind, detail) => {
@@ -109,9 +105,6 @@ function convertReviewTags(mdBody) {
   return { md: converted, reviewItems };
 }
 
-/**
- * Parse data/categories.md (central indented Markdown taxonomy + DAG references)
- */
 function parseCategoriesMarkdown(mdText, warnings) {
   if (!mdText) return { categories: [], rootIds: [] };
   const { body } = parseFrontmatter(mdText);
@@ -213,16 +206,19 @@ function resolveInterwikiUrl(prefix, rawPage, interwikiPrefixes, revId = null) {
   return baseUrl;
 }
 
-/**
- * Resolve explicit [[Target]], [[Target|Label]], and interwiki [[prefix:Page]] links
- */
+function resolveInterwikiUserUrl(prefix, username, interwikiPrefixes) {
+  const entry = interwikiPrefixes[prefix];
+  if (!entry || !entry.user_url || !username || username === '匿名編集者') return null;
+  const encoded = encodeURIComponent(String(username).trim().replace(/ /g, '_'));
+  return entry.user_url.replace('$1', encoded);
+}
+
 function resolveExplicitLinks(mdBody, selfId, lookupMap, interwikiPrefixes, basePrefix) {
   const explicitLinkedIds = new Set();
   const resolved = mdBody.replace(/\[\[([^\]|]+?)(?:\|([^\]]+?))?\]\]/g, (full, rawTarget, rawLabel) => {
     const targetKey = rawTarget.trim();
     const label = (rawLabel || targetKey).trim();
 
-    // Check interwiki syntax: [[prefix:PageName]]
     const iwMatch = targetKey.match(/^([a-zA-Z0-9_-]+):(.+)$/);
     if (iwMatch && interwikiPrefixes[iwMatch[1]]) {
       const iwPrefix = iwMatch[1];
@@ -235,12 +231,12 @@ function resolveExplicitLinks(mdBody, selfId, lookupMap, interwikiPrefixes, base
 
     const info = lookupMap.get(targetKey);
     if (!info) {
-      return `<span class="stub-link" title="未登録のリンク先: ${escapeHtml(targetKey)}">${escapeHtml(label)}</span>`;
+      return `<a class="stub-link" href="${basePrefix}/stubs/" title="未登録のリンク先（未作成語一覧へ）: ${escapeHtml(targetKey)}">${escapeHtml(label)}</a>`;
     }
     if (info.target_id === selfId) return escapeHtml(label);
     explicitLinkedIds.add(info.target_id);
     if (info.is_stub) {
-      return `<span class="stub-link" title="未作成語（スタブ）: ${escapeHtml(info.note)}">${escapeHtml(label)}</span>`;
+      return `<a class="stub-link" href="${basePrefix}/stubs/#${encodeURIComponent(info.target_id)}" title="未作成語: ${escapeHtml(info.note)}">${escapeHtml(label)}</a>`;
     }
     const cls = info.has_article ? 'wiki-link' : 'wiki-link db-only-link';
     return `<a class="${cls}" href="${basePrefix}/wiki/${info.target_id}">${escapeHtml(label)}</a>`;
@@ -248,9 +244,6 @@ function resolveExplicitLinks(mdBody, selfId, lookupMap, interwikiPrefixes, base
   return { md: resolved, explicitLinkedIds };
 }
 
-/**
- * Add MediaWiki-style heading IDs and extract TOC entries
- */
 function addHeadingIdsAndExtractToc(htmlStr) {
   const toc = [];
   let count = 0;
@@ -266,10 +259,6 @@ function addHeadingIdsAndExtractToc(htmlStr) {
 
 const NON_CANON_HEADING_RE = /(旧設定|撤回|未確定|検討中|アイディア|アイデア|没案)/;
 
-/**
- * Auto-link text nodes (longest-match first, once per target per page,
- * skip headings/links/code/sup and non-canon sections like 旧設定 / 未確定メモ)
- */
 function applyAutoLinks(htmlStr, selfId, autoTerms, preLinkedIds, basePrefix) {
   const linkedTargets = new Set(preLinkedIds);
   const referencedIds = new Set(preLinkedIds);
@@ -321,10 +310,7 @@ function applyAutoLinks(htmlStr, selfId, autoTerms, preLinkedIds, basePrefix) {
       return tok;
     }
 
-    if (capturingHeadingLevel > 0) {
-      headingBuf += tok;
-    }
-
+    if (capturingHeadingLevel > 0) headingBuf += tok;
     if (skipDepth > 0 || inNonCanonSection) return tok;
 
     return tok.replace(pattern, (word) => {
@@ -335,7 +321,7 @@ function applyAutoLinks(htmlStr, selfId, autoTerms, preLinkedIds, basePrefix) {
       referencedIds.add(info.target_id);
 
       if (info.is_stub) {
-        return `<span class="stub-link" title="未作成語（スタブ）: ${escapeHtml(info.note)}">${word}</span>`;
+        return `<a class="stub-link" href="${basePrefix}/stubs/#${encodeURIComponent(info.target_id)}" title="未作成語: ${escapeHtml(info.note)}">${word}</a>`;
       }
       const cls = info.has_article ? 'wiki-link' : 'wiki-link db-only-link';
       return `<a class="${cls}" href="${basePrefix}/wiki/${info.target_id}">${word}</a>`;
@@ -349,6 +335,8 @@ function main() {
   const warnings = [];
   const errors = [];
 
+  marked.setOptions({ gfm: true, breaks: false });
+
   const repoEnv = process.env.GITHUB_REPOSITORY || '';
   let basePrefix = '';
   let siteOrigin = siteConfig.fallbackSiteOrigin.replace(/\/+$/, '');
@@ -361,10 +349,74 @@ function main() {
   }
   const absoluteBase = `${siteOrigin}${basePrefix}`;
 
-  // 1. Authors
+  // 1. Authors registry (Discord ID / nickname lookup table) + optional self-submitted profiles
   const authorsRaw = yaml.load(readTextIfExists(path.join(DATA_DIR, 'authors.yaml')) || '') || {};
-  const authors = Array.isArray(authorsRaw.authors) ? authorsRaw.authors : [];
-  const authorMap = new Map(authors.map((a) => [a.id, a]));
+  const authorsBase = Array.isArray(authorsRaw.authors) ? authorsRaw.authors : [];
+
+  const profileDocs = new Map();
+  if (fs.existsSync(PROFILES_DIR)) {
+    for (const fname of fs.readdirSync(PROFILES_DIR).sort()) {
+      if (!fname.endsWith('.md')) continue;
+      const idFromName = fname.slice(0, -3);
+      const raw = readTextIfExists(path.join(PROFILES_DIR, fname));
+      const { meta, body } = parseFrontmatter(raw);
+      const pid = meta.id || idFromName;
+      profileDocs.set(pid, { meta, body, html: body ? marked.parse(body) : '' });
+    }
+  }
+
+  // Merge authors.yaml entries and standalone data/profiles/<id>.md entries
+  const authorsById = new Map();
+  for (const a of authorsBase) {
+    if (!a || !a.id) continue;
+    authorsById.set(a.id, { ...a });
+  }
+  for (const [pid, pdoc] of profileDocs.entries()) {
+    if (!authorsById.has(pid)) {
+      authorsById.set(pid, {
+        id: pid,
+        display_name: pdoc.meta.display_name || pid,
+        former_names: pdoc.meta.former_names || [],
+        role: pdoc.meta.role || '',
+      });
+    }
+  }
+
+  const profileMode = siteConfig.profileMode || 'with_profile_only';
+  const authors = Array.from(authorsById.values()).map((a) => {
+    const pdoc = profileDocs.get(a.id) || null;
+    const hasProfilePage =
+      profileMode === 'all'
+        ? a.public_profile !== false
+        : Boolean(pdoc) || a.public_profile === true;
+
+    const matchKeys = new Set(
+      [a.id, a.display_name, ...(a.former_names || []), ...(a.match_names || [])]
+        .filter(Boolean)
+        .map((s) => String(s))
+    );
+
+    return {
+      ...a,
+      display_name: pdoc?.meta?.display_name || a.display_name || a.id,
+      role: pdoc?.meta?.role || a.role || '',
+      namespace_label: pdoc?.meta?.namespace_label || a.namespace_label || null,
+      links: Array.isArray(pdoc?.meta?.links) ? pdoc.meta.links : Array.isArray(a.links) ? a.links : [],
+      has_profile_page: hasProfilePage,
+      profile_md: pdoc?.body || '',
+      profile_html: pdoc?.html || '',
+      profile_meta: pdoc?.meta || null,
+      match_keys: Array.from(matchKeys),
+    };
+  });
+
+  // Lookup map from any registered ID / display_name / match_name to author record
+  const authorLookup = new Map();
+  for (const a of authors) {
+    for (const k of a.match_keys) {
+      if (!authorLookup.has(k)) authorLookup.set(k, a);
+    }
+  }
 
   // 1b. Interwiki prefixes
   const interwikiRaw = yaml.load(readTextIfExists(path.join(DATA_DIR, 'interwiki.yaml')) || '') || {};
@@ -386,7 +438,7 @@ function main() {
   const { categories, rootIds: categoryRootIds } = parseCategoriesMarkdown(categoriesMd, warnings);
   const categoryMap = new Map(categories.map((c) => [c.id, c]));
 
-  // 4. Entities
+  // 4. Entities (plain string author names allowed without warning)
   const entities = [];
   const seenEntityIds = new Set();
 
@@ -422,19 +474,10 @@ function main() {
       const aiRawText = readTextIfExists(path.join(folderPath, 'ai_summary.md'));
       const { meta: aiMeta, body: aiBody } = parseFrontmatter(aiRawText);
 
-      if (meta.primary_author && !authorMap.has(meta.primary_author)) {
-        warnings.push(`[WARN] Entity "${meta.id}" references unknown primary_author "${meta.primary_author}".`);
-      }
-
       const addenda = Array.isArray(meta.addenda) ? meta.addenda : [];
-      for (const add of addenda) {
-        if (add.author && !authorMap.has(add.author)) {
-          warnings.push(`[WARN] Entity "${meta.id}" addendum "${add.id || ''}" references unknown author "${add.author}".`);
-        }
-      }
-
       const contributors = Array.isArray(meta.contributors) ? meta.contributors : [];
       const rawEditHistory = Array.isArray(meta.edit_history) ? meta.edit_history : [];
+
       const editHistory = rawEditHistory.map((h) => {
         const entry = { ...h };
         if (entry.interwiki && entry.source_title && interwikiPrefixes[entry.interwiki]) {
@@ -451,9 +494,17 @@ function main() {
             );
           }
         }
+        if (Array.isArray(entry.original_contributors)) {
+          entry.original_contributors = entry.original_contributors.map((oc) => ({
+            ...oc,
+            user_url:
+              oc.user_url ||
+              (entry.interwiki ? resolveInterwikiUserUrl(entry.interwiki, oc.name, interwikiPrefixes) : null),
+          }));
+        }
         return entry;
       });
-      // Backwards compatibility: if legacy import_meta exists without an import entry in edit_history, synthesize base entry
+
       if (meta.import_meta && !editHistory.some((h) => h.kind === 'import')) {
         const im = meta.import_meta;
         editHistory.push({
@@ -474,6 +525,7 @@ function main() {
           quoted_body: im.quoted_body || null,
         });
       }
+
       const deprecatedNotes = Array.isArray(meta.deprecated_notes) ? meta.deprecated_notes : [];
       const ideas = Array.isArray(meta.ideas) ? meta.ideas : [];
 
@@ -484,15 +536,9 @@ function main() {
           ? Math.round((pop / area) * 10) / 10
           : null;
 
-      // canon_level: canonical | provisional | idea | deprecated (default inferred for backwards compat)
       const canonLevel =
-        meta.canon_level ||
-        (meta.status === '正史確定' ? 'canonical' : 'provisional');
-
-      // body_kind: article (completed Wiki article) | factsheet (structured DB sheet) | none
-      const bodyKind = bodyMd
-        ? bodyMeta.body_kind || 'article'
-        : 'none';
+        meta.canon_level || (meta.status === '正史確定' ? 'canonical' : 'provisional');
+      const bodyKind = bodyMd ? bodyMeta.body_kind || 'article' : 'none';
 
       entities.push({
         ...meta,
@@ -575,7 +621,7 @@ function main() {
     }
   }
 
-  // 6. Build lookup dictionary (exclude idea/deprecated entities and deprecated_aliases from auto-links)
+  // 6. Link dictionaries
   const explicitLookup = new Map();
   const autoTerms = [];
   const seenAutoTerms = new Map();
@@ -633,8 +679,6 @@ function main() {
   autoTerms.sort((a, b) => b.term.length - a.term.length);
 
   // 7. Convert Markdown, footnotes, review tags, links, TOC, backlinks
-  marked.setOptions({ gfm: true, breaks: false });
-
   for (const e of entities) {
     if (e.has_article) {
       const { md: withFootnotes, footnotes } = extractAndResolveFootnotes(e.body_md);
@@ -699,17 +743,17 @@ function main() {
     }
   }
 
-  // 8. Author contribution profiles (primary_author + contributors + edit_history + addenda)
+  // 8. Author contribution profiles (matching by match_keys)
   const authorProfiles = authors.map((a) => {
-    const aid = a.id;
+    const keys = new Set(a.match_keys);
     const authored = entities
-      .filter((e) => e.primary_author === aid)
+      .filter((e) => e.primary_author && keys.has(String(e.primary_author)))
       .map((e) => ({ id: e.id, name: e.name, has_article: e.has_article, body_kind: e.body_kind }));
 
     const contributed = [];
     for (const e of entities) {
-      const roleEntry = (e.contributors || []).find((c) => c.author === aid);
-      if (roleEntry && e.primary_author !== aid) {
+      const roleEntry = (e.contributors || []).find((c) => c.author && keys.has(String(c.author)));
+      if (roleEntry && !(e.primary_author && keys.has(String(e.primary_author)))) {
         contributed.push({
           id: e.id,
           name: e.name,
@@ -722,7 +766,7 @@ function main() {
     const editLog = [];
     for (const e of entities) {
       for (const h of e.edit_history || []) {
-        if (h.editor === aid) {
+        if (h.editor && keys.has(String(h.editor))) {
           editLog.push({
             entity_id: e.id,
             entity_name: e.name,
@@ -737,7 +781,7 @@ function main() {
     const addendaLog = [];
     for (const e of entities) {
       for (const add of e.addenda) {
-        if (add.author === aid) {
+        if (add.author && keys.has(String(add.author))) {
           addendaLog.push({
             entity_id: e.id,
             entity_name: e.name,
@@ -828,7 +872,6 @@ function main() {
     import_meta: e.import_meta || null,
   }));
 
-  // Omit bulky quoted_body from the combined entities.json (keep full snapshot in per-page /api/wiki/<id>.json)
   const slimPublicEntities = publicEntities.map((pe) => ({
     ...pe,
     edit_history: (pe.edit_history || []).map(({ quoted_body, ...rest }) => rest),
@@ -893,7 +936,7 @@ function main() {
   }
   fs.writeFileSync(path.join(PUBLIC_DIR, 'category-report.md'), reportLines.join('\n') + '\n', 'utf-8');
 
-  // 12. Write public/llms.txt (prioritizing completed Wiki articles first)
+  // 12. Write public/llms.txt
   const completedArticles = entities.filter((e) => e.body_kind === 'article');
   const dbSheetsAndRecords = entities.filter((e) => e.body_kind !== 'article');
 
@@ -933,8 +976,9 @@ function main() {
   }
   fs.writeFileSync(path.join(PUBLIC_DIR, 'llms.txt'), llmsLines.join('\n') + '\n', 'utf-8');
 
+  const activeProfileCount = authorProfiles.filter((a) => a.has_profile_page).length;
   console.log(
-    `Compiled ${entities.length} entities, ${authors.length} authors, ${categories.length} categories, ${stubs.length} stubs. Warnings: ${warnings.length}`
+    `Compiled ${entities.length} entities, ${authors.length} author-registry entries (${activeProfileCount} profile pages), ${categories.length} categories, ${stubs.length} stubs. Warnings: ${warnings.length}`
   );
   for (const w of warnings) console.warn(w);
 }

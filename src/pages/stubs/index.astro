@@ -1,11 +1,13 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import db from '../../generated/db.json';
+import { siteConfig } from '../../../site.config.mjs';
 
 const base = db.base_prefix || '';
+const stubLabel = siteConfig.labels?.stubNamespace || '未作成語';
 ---
-<BaseLayout title="未作成語（赤リンク）一覧" activeTab="stubs">
-  <h1>未作成語（赤リンク）一覧</h1>
+<BaseLayout title={`${stubLabel}（赤リンク）一覧`} activeTab="stubs">
+  <h1>{stubLabel}（赤リンク）一覧</h1>
   <p class="mw-site-sub"><code>data/stubs.yaml</code> に登録されている未記事化の重要固有名詞と言及元ページ</p>
 
   {db.stubs.length > 0 ? (
@@ -20,8 +22,11 @@ const base = db.base_prefix || '';
       </thead>
       <tbody>
         {db.stubs.map((s) => (
-          <tr>
-            <td><span class="stub-link"><strong>{s.name}</strong></span></td>
+          <tr id={s.id} class="stub-row">
+            <td>
+              <span class="stub-link"><strong>{s.name}</strong></span>
+              <div style="font-size:0.76rem; color:var(--mw-muted);"><code>{s.id}</code></div>
+            </td>
             <td>{(s.aliases || []).join('、') || '—'}</td>
             <td>{s.note || '—'}</td>
             <td>
