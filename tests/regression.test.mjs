@@ -103,7 +103,9 @@ test('1. Baseline dummy world compiles with 0 warnings, string heading anchors, 
 
     const llms = fs.readFileSync(path.join(dir, 'public/llms.txt'), 'utf-8');
     assert.match(llms, /管理上の正本性/);
-    assert.match(llms, /canon_level/);
+    assert.match(llms, /ラベル定義/);
+    assert.match(llms, /bundles\/all-main\.md/);
+    assert.ok(fs.existsSync(path.join(dir, 'public/bundles/index.json')));
   } finally {
     cleanupDir(dir);
   }
@@ -399,7 +401,7 @@ body_kind: article
 
     // Compiler HTML intact
     assert.ok(ent.body_html.includes('<h2 id="正常見出し">正常見出し</h2>'));
-    assert.ok(ent.body_html.includes('class="needs-review" id="review-1"'));
+    assert.ok(ent.body_html.includes('class="mw-inline-label mw-tone-warning" id="label-inline-1"'));
     assert.ok(ent.body_html.includes('class="fn-ref" id="fnref-1-1"'));
     assert.ok(ent.body_html.includes('/wiki/alphania">アルファニア共和国</a>'));
 
@@ -829,6 +831,431 @@ test('7. Page Marks: 2-tier authority (registry-only vs allow_in_meta), definiti
     assert.ok(betaHtml.includes('確認後に変更あり'));
   } finally {
     cleanupDir(dir);
+  }
+});
+
+test('8. YAML type normalization: unquoted dates -> YYYY-MM-DD, numeric id/code/name/aliases coerced to string with [WARN]', () => {
+  const dir = createIsolatedCopy();
+  try {
+    const entDir = path.join(dir, 'data/entities/2026');
+    fs.mkdirSync(entDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(entDir, 'meta.yaml'),
+      `id: 2026
+code: 117
+name: 20260101
+aliases:
+  - 999
+  - "文字列別名"
+categories: [nations]
+reviewed_by: hogehoge
+reviewed_at: 2026-12-19
+edit_history:
+  - date: 2026-12-20
+    editor: hogehoge
+    summary: "クォート無し日付テスト"
+addenda:
+  - id: add_1
+    date: 2026-12-18
+    author: hogehoge
+    kind: 補足
+    text: "クォート無し追記日付"
+`,
+      'utf-8'
+    );
+
+    const res = runNode(dir, 'scripts/compile-db.mjs');
+    assert.equal(res.status, 0, res.stderr);
+    const db = JSON.parse(fs.readFileSync(path.join(dir, 'src/generated/db.json'), 'utf-8'));
+    const ent = db.entities.find((e) => e.id === '2026');
+    assert.ok(ent, 'Numeric id should be coerced to string "2026"');
+    assert.equal(typeof ent.id, 'string');
+    assert.equal(ent.code, '117');
+    assert.equal(ent.name, '20260101');
+    assert.deepEqual(ent.aliases, ['999', '文字列別名']);
+    assert.equal(ent.reviewed_at, '2026-12-19');
+    assert.equal(ent.edit_history[0].date, '2026-12-20');
+    assert.equal(ent.addenda[0].date, '2026-12-18');
+
+    const warnText = db.warnings.join('\n');
+    assert.match(warnText, /field "id" was parsed as number/);
+    assert.match(warnText, /field "code" was parsed as number/);
+    assert.match(warnText, /field "name" was parsed as number/);
+    assert.match(warnText, /field "aliases\[0\]" was parsed as number/);
+  } finally {
+    cleanupDir(dir);
+  }
+});
+
+test('9. Labels & UI Messages: multi-label, canon_level alias, unknown label/tone fallback, no status heuristic, inline code protection, HTML escaping, absent labels.yaml, and /labels/ toggle', () => {
+  const dir = createIsolatedCopy();
+  try {
+    // Custom labels.yaml including an invalid tone and HTML-looking text
+    fs.writeFileSync(
+      path.join(dir, 'data/labels.yaml'),
+      `page:
+  caption: "独自区分"
+  values:
+    canonical:   { text: "公式採用", tone: notice }
+    provisional: { text: "仮設定 <unsafe>", tone: bogus_tone }
+    idea:        { text: "構想", tone: muted, autolink: false, export: separate }
+section:
+  old: { match: [旧設定], text: "旧設定節", tone: muted, autolink: false, export: exclude }
+inline:
+  要検討: { tone: warning, list: true }
+`,
+      'utf-8'
+    );
+
+    // Custom messages.yaml (hiding header.notice.test, renaming reviewed_label and open_issues.title)
+    fs.writeFileSync(
+      path.join(dir, 'data/messages.yaml'),
+      `header.notice.test:
+  text: テスト公開モード (noindex)
+  tone: hidden
+article.infobox.reviewed_label: "確認メモ欄 <b>escaped</b>"
+open_issues.title: "未解決タスク一覧"
+`,
+      'utf-8'
+    );
+
+    // Entity A: multi-label + unknown label + inline code/link/wikilink/footnote protection test
+    const entADir = path.join(dir, 'data/entities/label_case_a');
+    fs.mkdirSync(entADir, { recursive: true });
+    fs.writeFileSync(
+      path.join(entADir, 'meta.yaml'),
+      `id: label_case_a
+name: ラベル検証国A
+labels: [canonical, provisional, undefined_lbl]
+categories: [nations]
+reviewed_by: hogehoge
+reviewed_at: "2026-12-17"
+`,
+      'utf-8'
+    );
+    fs.writeFileSync(
+      path.join(entADir, 'body.md'),
+      `---
+body_kind: article
+---
+## 本文テスト
+
+通常文の [要検討: 変換対象] は変換される。
+インラインコードの \`[要検討: コード内は非変換]\` と、リンクの [要検討](https://example.org) と、内部リンク [[要検討]] と、脚注 [^要検討] は変換しない。
+
+\`\`\`markdown
+[要検討: コードブロック内は非変換]
+\`\`\`
+
+[^要検討]: 脚注本文テスト
+
+## 旧設定の補足
+
+アルファニア共和国への自動リンクは旧設定節なので抑止される。
+`,
+      'utf-8'
+    );
+
+    // Entity B: status: 正史確定 WITHOUT labels/canon_level must NOT auto-infer canonical
+    const entBDir = path.join(dir, 'data/entities/label_case_b');
+    fs.mkdirSync(entBDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(entBDir, 'meta.yaml'),
+      `id: label_case_b
+name: ステータス推測廃止検証
+status: 正史確定
+categories: [nations]
+`,
+      'utf-8'
+    );
+
+    const res = runNode(dir, 'scripts/compile-db.mjs');
+    assert.equal(res.status, 0, res.stderr);
+    const db = JSON.parse(fs.readFileSync(path.join(dir, 'src/generated/db.json'), 'utf-8'));
+    const warnText = db.warnings.join('\n');
+
+    assert.match(warnText, /unknown tone "bogus_tone"/);
+    assert.match(warnText, /undefined page label "undefined_lbl"/);
+
+    const entA = db.entities.find((e) => e.id === 'label_case_a');
+    assert.deepEqual(
+      entA.resolved_labels.map((l) => [l.id, l.tone]),
+      [
+        ['canonical', 'notice'],
+        ['provisional', 'default'],
+        ['undefined_lbl', 'muted'],
+      ]
+    );
+
+    // Exactly ONE inline label converted (the plain text one)
+    const entAIssues = db.open_issues.filter((i) => i.entity_id === 'label_case_a');
+    assert.equal(entAIssues.length, 1);
+    assert.equal(entAIssues[0].detail, '変換対象');
+    assert.ok(entA.body_html.includes('id="label-inline-1"'));
+    assert.ok(!entA.body_html.includes('id="label-inline-2"'));
+    assert.ok(entA.body_html.includes('<code>[要検討: コード内は非変換]</code>'));
+    assert.ok(entA.body_html.includes('[要検討: コードブロック内は非変換]'));
+    assert.match(entA.body_html, /<a href="https:\/\/example\.org"[^>]*>要検討<\/a>/);
+    // Section label badge rendered and autolink suppressed under 旧設定の補足
+    assert.ok(entA.body_html.includes('mw-section-label'));
+    const oldSecIdx = entA.body_html.indexOf('旧設定の補足');
+    assert.ok(oldSecIdx > 0);
+    assert.ok(!entA.body_html.slice(oldSecIdx).includes('/wiki/alphania'), 'autolink: false section must suppress links');
+
+    // Entity B must have empty resolved_labels (no status === 正史確定 heuristic)
+    const entB = db.entities.find((e) => e.id === 'label_case_b');
+    assert.equal(entB.resolved_labels.length, 0);
+
+    // Enable openIssues and run Astro build to verify messages, escaping, hidden notice, and /labels/
+    const cfgPath = path.join(dir, 'site.config.mjs');
+    fs.writeFileSync(
+      cfgPath,
+      fs.readFileSync(cfgPath, 'utf-8').replace('openIssues: false,', 'openIssues: true,'),
+      'utf-8'
+    );
+    const comp2 = runNode(dir, 'scripts/compile-db.mjs');
+    assert.equal(comp2.status, 0, comp2.stderr);
+
+    const astroBin = path.join(dir, 'node_modules/astro/astro.js');
+    execFileSync(process.execPath, [astroBin, 'build'], {
+      cwd: dir,
+      encoding: 'utf-8',
+      env: { ...process.env, ASTRO_TELEMETRY_DISABLED: '1' },
+    });
+
+    const entAHtml = fs.readFileSync(path.join(dir, 'dist/wiki/label_case_a/index.html'), 'utf-8');
+    assert.ok(!entAHtml.includes('data-slot="header-notice"'), 'tone: hidden must omit header-notice');
+    assert.ok(entAHtml.includes('確認メモ欄 &lt;b&gt;escaped&lt;/b&gt;'), 'Message HTML must be escaped');
+    assert.ok(entAHtml.includes('仮設定 &lt;unsafe&gt;'), 'Label HTML must be escaped');
+    assert.ok(fs.existsSync(path.join(dir, 'dist/labels/index.html')), '/labels/ should be generated when pages.labels=true');
+    const openIssuesHtml = fs.readFileSync(path.join(dir, 'dist/open-issues/index.html'), 'utf-8');
+    assert.ok(openIssuesHtml.includes('未解決タスク一覧'));
+
+    // Now delete data/labels.yaml and set pages.labels: false -> compiles cleanly with no label warnings & omits /labels/
+    fs.unlinkSync(path.join(dir, 'data/labels.yaml'));
+    fs.writeFileSync(
+      cfgPath,
+      fs.readFileSync(cfgPath, 'utf-8').replace('labels: true,', 'labels: false,'),
+      'utf-8'
+    );
+    const compNoLabels = runNode(dir, 'scripts/compile-db.mjs');
+    assert.equal(compNoLabels.status, 0, compNoLabels.stderr);
+    const dbNoLabels = JSON.parse(fs.readFileSync(path.join(dir, 'src/generated/db.json'), 'utf-8'));
+    assert.ok(!dbNoLabels.warnings.some((w) => w.includes('undefined page label')), 'No undefined label warnings when labels.yaml is absent');
+    assert.equal(dbNoLabels.entities.find((e) => e.id === 'alphania').resolved_labels.length, 0);
+
+    execFileSync(process.execPath, [astroBin, 'build'], {
+      cwd: dir,
+      encoding: 'utf-8',
+      env: { ...process.env, ASTRO_TELEMETRY_DISABLED: '1' },
+    });
+    assert.ok(!fs.existsSync(path.join(dir, 'dist/labels/index.html')), '/labels/ must NOT be generated when pages.labels=false');
+  } finally {
+    cleanupDir(dir);
+  }
+});
+
+test('10. Vocabularies, Per-Type Infobox, LLM Bundles (export main/separate/exclude + CLI), and WBK_DATA_DIR / WBK_SITE_CONFIG overrides', () => {
+  const dir = createIsolatedCopy();
+  const extDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wbk-ext-'));
+  try {
+    // 1. Add data/vocabularies.yaml with intentional mismatch on betaland type/region
+    fs.writeFileSync(
+      path.join(dir, 'data/vocabularies.yaml'),
+      `type: [country, continent, landform, sea, person]
+region: [北部大陸]
+`,
+      'utf-8'
+    );
+
+    // 2. Customize data/infobox.yaml for person type and add a person entity with custom fields + export test entities
+    fs.writeFileSync(
+      path.join(dir, 'data/infobox.yaml'),
+      `default:
+  - { key: region, label: 地域 }
+  - { key: era, label: 時代 }
+types:
+  person:
+    - { key: birth_year, label: 生年, unit: 年 }
+    - { key: affiliation, label: 所属機関 }
+`,
+      'utf-8'
+    );
+
+    const pDir = path.join(dir, 'data/entities/custom_person');
+    fs.mkdirSync(pDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(pDir, 'meta.yaml'),
+      `id: custom_person
+type: person
+name: カスタム人物
+region: 北部大陸
+birth_year: 1984
+affiliation: 中央研究院
+labels: [canonical]
+categories: [figures]
+extra_infobox:
+  特記事項: 併用フィールド確認
+`,
+      'utf-8'
+    );
+    fs.writeFileSync(
+      path.join(pDir, 'body.md'),
+      `---
+body_kind: article
+---
+## 経歴
+
+メイン出力に含まれる経歴テキスト。
+
+## 未確定の噂
+
+セパレート出力に分離される噂テキスト。
+
+## 旧設定メモ
+
+除外されるべき旧設定テキスト。
+`,
+      'utf-8'
+    );
+
+    // Add a separate-page entity and an exclude-page entity
+    const ideaEntDir = path.join(dir, 'data/entities/bundle_idea_page');
+    fs.mkdirSync(ideaEntDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(ideaEntDir, 'meta.yaml'),
+      `id: bundle_idea_page
+type: country
+name: 分離構想国
+region: 北部大陸
+labels: [idea]
+categories: [nations]
+`,
+      'utf-8'
+    );
+    fs.writeFileSync(
+      path.join(ideaEntDir, 'body.md'),
+      `---\nbody_kind: article\n---\n## 構想\n\n分離ページ本文。\n`,
+      'utf-8'
+    );
+
+    const depEntDir = path.join(dir, 'data/entities/bundle_deprecated_page');
+    fs.mkdirSync(depEntDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(depEntDir, 'meta.yaml'),
+      `id: bundle_deprecated_page
+type: country
+name: 除外旧国家
+region: 北部大陸
+labels: [deprecated]
+categories: [nations]
+`,
+      'utf-8'
+    );
+    fs.writeFileSync(
+      path.join(depEntDir, 'body.md'),
+      `---\nbody_kind: article\n---\n## 旧概要\n\n除外ページ本文。\n`,
+      'utf-8'
+    );
+
+    const res = runNode(dir, 'scripts/compile-db.mjs');
+    assert.equal(res.status, 0, res.stderr);
+    const db = JSON.parse(fs.readFileSync(path.join(dir, 'src/generated/db.json'), 'utf-8'));
+
+    // Vocabulary warnings emitted for entities outside [北部大陸]
+    assert.ok(db.warnings.some((w) => w.includes('is not in data/vocabularies.yaml')));
+
+    // Per-type Infobox rows generated for custom_person
+    const cp = db.entities.find((e) => e.id === 'custom_person');
+    assert.deepEqual(
+      cp.infobox_rows.map((r) => [r.label, r.formatted]),
+      [
+        ['生年', '1984年'],
+        ['所属機関', '中央研究院'],
+      ]
+    );
+    assert.equal(cp.extra_infobox['特記事項'], '併用フィールド確認');
+
+    // Verify public/bundles/ export filtering
+    const allMain = fs.readFileSync(path.join(dir, 'public/bundles/all-main.md'), 'utf-8');
+    const allSep = fs.readFileSync(path.join(dir, 'public/bundles/all-separate.md'), 'utf-8');
+    const bundleIdx = JSON.parse(fs.readFileSync(path.join(dir, 'public/bundles/index.json'), 'utf-8'));
+
+    assert.ok(allMain.includes('メイン出力に含まれる経歴テキスト'));
+    assert.ok(!allMain.includes('セパレート出力に分離される噂テキスト'), 'separate section must not appear in all-main.md');
+    assert.ok(!allMain.includes('除外されるべき旧設定テキスト'), 'exclude section must not appear in all-main.md');
+    assert.ok(!allMain.includes('分離ページ本文'), 'separate page must not appear in all-main.md');
+    assert.ok(!allMain.includes('除外ページ本文'), 'exclude page must not appear in all-main.md');
+
+    assert.ok(allSep.includes('セパレート出力に分離される噂テキスト'), 'separate section must appear in all-separate.md');
+    assert.ok(allSep.includes('分離ページ本文'), 'separate page must appear in all-separate.md');
+    assert.ok(!allSep.includes('除外されるべき旧設定テキスト'), 'exclude section must not appear in all-separate.md');
+    assert.ok(!allSep.includes('除外ページ本文'), 'exclude page must not appear in all-separate.md');
+
+    assert.ok(bundleIdx.files.some((f) => f.path.startsWith('bundles/by-region/')));
+    const personBundle = bundleIdx.files.find((f) => f.path === 'bundles/by-type/person.md');
+    assert.ok(personBundle);
+    const personMd = fs.readFileSync(path.join(dir, 'public', personBundle.path), 'utf-8');
+    assert.ok(personMd.includes('カスタム人物'));
+
+    // Standalone CLI run of scripts/export-bundles.mjs
+    const cliBundle = runNode(dir, 'scripts/export-bundles.mjs');
+    assert.equal(cliBundle.status, 0, cliBundle.stderr);
+
+    // 3. Test WBK_DATA_DIR & WBK_SITE_CONFIG pointing to a completely separate external directory
+    const extData = path.join(extDir, 'my-world-data');
+    fs.mkdirSync(path.join(extData, 'entities/ext_world_one'), { recursive: true });
+    fs.writeFileSync(path.join(extData, 'categories.md'), '- 外部世界 [id: ext_cat]\n', 'utf-8');
+    fs.writeFileSync(path.join(extData, 'stubs.yaml'), 'stubs: []\n', 'utf-8');
+    fs.writeFileSync(path.join(extData, 'authors.yaml'), 'authors: []\n', 'utf-8');
+    fs.writeFileSync(path.join(extData, 'interwiki.yaml'), 'prefixes: {}\n', 'utf-8');
+    fs.writeFileSync(
+      path.join(extData, 'entities/ext_world_one/meta.yaml'),
+      `id: ext_world_one\ntype: country\nname: 外部差し替え国家\ncategories: [ext_cat]\n`,
+      'utf-8'
+    );
+    fs.writeFileSync(
+      path.join(extData, 'entities/ext_world_one/body.md'),
+      `---\nbody_kind: article\n---\n## 概要\n\n環境変数で差し替えた外部世界の本文です。\n`,
+      'utf-8'
+    );
+
+    const extCfgPath = path.join(extDir, 'ext.site.config.mjs');
+    fs.writeFileSync(
+      extCfgPath,
+      `export const siteConfig = {
+  siteName: '外部世界テストWiki',
+  siteSubtitle: 'WBK_SITE_CONFIG 差し替え検証',
+  noindexTestMode: true,
+  siteUrl: 'https://ext.example.org',
+  basePath: '',
+  pages: { labels: false, openIssues: false },
+};
+export default siteConfig;
+`,
+      'utf-8'
+    );
+
+    const envOverride = { WBK_DATA_DIR: extData, WBK_SITE_CONFIG: extCfgPath };
+    const extComp = runNode(dir, 'scripts/compile-db.mjs', ['--strict'], envOverride);
+    assert.equal(extComp.status, 0, extComp.stderr || extComp.stdout);
+
+    const astroBin = path.join(dir, 'node_modules/astro/astro.js');
+    const extBuild = execFileSync(process.execPath, [astroBin, 'build'], {
+      cwd: dir,
+      encoding: 'utf-8',
+      env: { ...process.env, ASTRO_TELEMETRY_DISABLED: '1', ...envOverride },
+    });
+    assert.match(extBuild, /Complete!/);
+
+    const extIndex = fs.readFileSync(path.join(dir, 'dist/index.html'), 'utf-8');
+    assert.ok(extIndex.includes('外部世界テストWiki'));
+    const extWiki = fs.readFileSync(path.join(dir, 'dist/wiki/ext_world_one/index.html'), 'utf-8');
+    assert.ok(extWiki.includes('外部差し替え国家'));
+    assert.ok(!fs.existsSync(path.join(dir, 'dist/wiki/alphania/index.html')), 'Original dummy world entity must not leak into external build');
+  } finally {
+    cleanupDir(dir);
+    cleanupDir(extDir);
   }
 });
 

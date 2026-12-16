@@ -49,7 +49,8 @@ export const siteConfig = {
     categories: true,
     stubs: true,
     media: true,       // 画像・メディア一覧（/media/）
-    openIssues: false, // [要検討]・[未判定] 一覧ページ（既定オフ。ビルドログ・Actions Step Summary には常時出力）
+    labels: true,      // ラベル見本ページ（/labels/）
+    openIssues: false, // 一覧対象の文中ラベル集計ページ（既定オフ。ビルドログ・Actions Step Summary には常時出力）
     recent: true,      // 最近の更新（/recent/）
     rss: true,         // 更新フィード（/rss.xml）
   },

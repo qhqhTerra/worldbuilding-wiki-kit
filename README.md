@@ -29,16 +29,17 @@ Discord などを一次情報・議論の拠点としつつ、公開側を **Git
 | **1ファイル中央管理カテゴリツリー（記事とカテゴリの分離・複数親DAG）** | [`/categories/`](https://qhqhterra.github.io/worldbuilding-wiki-kit/categories/) |
 | **未作成語（赤リンククリックで該当行へジャンプ＆強調）** | [`/stubs/`](https://qhqhterra.github.io/worldbuilding-wiki-kit/stubs/) |
 | **画像・メディア一括一覧（クレジット・使用記事逆引き・GitHub履歴）** | [`/media/`](https://qhqhterra.github.io/worldbuilding-wiki-kit/media/) |
+| **ラベル定義・6段階トーン見本一覧（`data/labels.yaml` 自動反映）** | [`/labels/`](https://qhqhterra.github.io/worldbuilding-wiki-kit/labels/) |
 | **最近の更新（初期20件・件数/期間切替・RSSフィード）** | [`/recent/`](https://qhqhterra.github.io/worldbuilding-wiki-kit/recent/) / [`/rss.xml`](https://qhqhterra.github.io/worldbuilding-wiki-kit/rss.xml) |
 | **人物ページ（自己記事提出者のみ生成／未提出者はクレジット文字のみ）** | [`/authors/hogehoge/`](https://qhqhterra.github.io/worldbuilding-wiki-kit/authors/hogehoge/)（`執筆者:ほげほげ`） |
-| **AIエージェント・機械可読データ層** | [`/llms.txt`](https://qhqhterra.github.io/worldbuilding-wiki-kit/llms.txt) / [`/entities.json`](https://qhqhterra.github.io/worldbuilding-wiki-kit/entities.json) / [`/api/wiki/alphania.json`](https://qhqhterra.github.io/worldbuilding-wiki-kit/api/wiki/alphania.json) |
+| **AIエージェント・機械可読データ層・LLM向けバンドル** | [`/llms.txt`](https://qhqhterra.github.io/worldbuilding-wiki-kit/llms.txt) / [`/entities.json`](https://qhqhterra.github.io/worldbuilding-wiki-kit/entities.json) / [`/bundles/index.json`](https://qhqhterra.github.io/worldbuilding-wiki-kit/bundles/index.json) / [`/api/wiki/alphania.json`](https://qhqhterra.github.io/worldbuilding-wiki-kit/api/wiki/alphania.json) |
 
 ---
 
 ## 設計思想（このキットの約束ごと）
 
 - **薄く・決定論的・Node.js一本化**: システム内にLLMのAPI呼び出しを組み込みません。ビルドは100%オフライン・再現可能に動作します。
-- **表の見た目はMediaWiki（Wikipedia）の基本ビジュアル**: 白基調・左サイドバー・右寄せInfobox・自動目次・下部カテゴリ枠。左上のロゴ・サイト名・名前空間ラベル・表示設定は `site.config.mjs`、サイドバー構成は任意の `data/navigation.yaml` で変更できます。
+- **表の見た目はMediaWiki（Wikipedia）の基本ビジュアル**: 白基調・左サイドバー・右寄せInfobox・自動目次・下部カテゴリ枠。サイト名・ロゴ・表示設定は `site.config.mjs`、UI文言は `data/messages.yaml`、ラベル語彙は `data/labels.yaml`、種別別Infoboxは `data/infobox.yaml`、サイドバーは `data/navigation.yaml` で、コードに触れず差し替えできます（逆引き表：[`guides/CUSTOMIZE.md`](./guides/CUSTOMIZE.md)）。
 - **許可リスト方式の安全な HTML 処理**: Markdown 基本表現に加え、ルビ（`<ruby>`）・折りたたみ（`<details>`）・セル結合表（`<table class="wikitable">`）等を許可し、スクリプトや任意スタイル・外部画像等はビルド時に無害化・警告します（規約：`guides/SCHEMA.md`）。
 - **編集者各自の最新LLMに自然言語の規範で任せる**: `guides/` 配下に作業規範とデータ仕様早見表（`guides/SCHEMA.md`）を同梱しています。リポジトリ全体を編集者手元のLLMへ読ませれば、投稿や変換を案内できます。
 - **優先序列のあるデータ構造**:
@@ -69,12 +70,15 @@ Discord などを一次情報・議論の拠点としつつ、公開側を **Git
 | `data/stubs.yaml` | 未作成の重要固有名詞台帳（赤リンク先：`/stubs/#<id>`） | 運営・編集者 |
 | `data/media/`・`data/media.yaml` | 任意：サイト共有画像および画像クレジット台帳（記事固有画像は `data/entities/<id>/` に配置） | 編集者（任意） |
 | `data/marks.yaml`・`data/page_marks.yaml` | 任意：記事タイトル横のページマーク（重要マーク台帳・普通マーク定義） | 管理者・審査者（任意） |
+| `data/labels.yaml`・`data/messages.yaml` | 任意：ページ／節／文中ラベル定義および UI 文言・6段階トーン上書き | 管理者（任意） |
+| `data/vocabularies.yaml`・`data/infobox.yaml` | 任意：固定語彙バリデーション・種別別 Infobox 項目定義 | 管理者（任意） |
 | `data/navigation.yaml` | 任意：サイドバーの項目・グループ・外部リンク定義（未配置時は標準フォールバック） | 管理者（任意） |
 | `.github/CODEOWNERS.example` | 権限分離（編集者・審査者・管理者）用の GitHub CODEOWNERS ひな型 | 管理者（導入時） |
 | `data/authors.yaml` | 人物ID・呼称の対照表（未登録クレジット文字列でもビルド可） | 運営・編集者（任意） |
 | `data/profiles/<id>.md` | 自己紹介記事（配置した人のみ `/authors/<id>/` ページ生成） | 希望する参加者（任意） |
 | `data/interwiki.yaml` | 他Wikiへのインターウィキ定義（`$1` / `oldid=$2` / `User:$1`） | 管理者・編集者 |
-| `guides/` | 外部LLM・編集者向けの総合ガイド・変換規範・スキーマ早見表（`SCHEMA.md`） | 参照用 |
+| `guides/` | 外部LLM・編集者向けの総合ガイド・変換規範・カスタマイズ逆引き（`CUSTOMIZE.md`）・設定カード・スキーマ早見表（`SCHEMA.md`） | 参照用 |
+| `CHANGELOG.md` | バージョンごとの変更履歴 | 参照用 |
 | `scripts/` | DBコンパイラ（`compile-db.mjs`）・サニタイザ・URL解決・XML変換器（`import-mw-xml.mjs`） | 普段は触らない |
 | `src/` | Astro ページおよび MediaWiki 風スタイルシート | 普段は触らない |
 | `tests/` | Node.js 標準機能のみの軽量回帰テスト（`npm test`） | 開発・保守時 |
@@ -88,10 +92,22 @@ npm install
 npm run dev
 ```
 
-静的ビルド確認（`public/llms.txt`, `public/entities.json`, `public/api/wiki/*.json`, `public/category-report.md`, `public/robots.txt`, `dist/` を生成）：
+静的ビルド確認（`public/llms.txt`, `public/entities.json`, `public/api/wiki/*.json`, `public/bundles/*.md`, `public/category-report.md`, `public/robots.txt`, `dist/` を生成）：
 
 ```bash
 npm run build
+```
+
+LLM / NotebookLM 向けバンドルのみ単独再生成：
+
+```bash
+npm run export:bundles
+```
+
+外部データ／設定を差し込んでビルド（環境変数上書き）：
+
+```bash
+WBK_DATA_DIR=/path/to/world/data WBK_SITE_CONFIG=/path/to/world/site.config.mjs npm run build
 ```
 
 軽量回帰テスト実行（一時ディレクトリへ隔離コピーして検証するため `data/` は改変されません）：

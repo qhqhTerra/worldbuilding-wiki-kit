@@ -3,11 +3,16 @@
  * Single source of truth used by both astro.config.mjs and scripts/compile-db.mjs.
  */
 
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
 export const DEFAULT_PAGES = {
   database: true,
   categories: true,
   stubs: true,
   media: true,
+  labels: true,
   openIssues: false,
   recent: true,
   rss: true,
@@ -56,6 +61,7 @@ export const ALLOWED_DB_FILTERS = new Set([
   'region',
   'era',
   'activity_status',
+  'page_label',
   'canon_level',
 ]);
 export const ALLOWED_BACKLINK_MODES = new Set(['body', 'separate', 'combined']);
@@ -197,4 +203,33 @@ export function validateSiteConfig(rawConfig = {}, warnings = []) {
       `[WARN] site.config.mjs: recentChanges.maxItems (${rawConfig.recentChanges.maxItems}) is very large and may bloat /recent/ HTML.`
     );
   }
+}
+
+/**
+ * Resolve data directory and site.config.mjs path with optional environment variable overrides:
+ * - WBK_DATA_DIR: path to content data/ directory (default: <rootDir>/data)
+ * - WBK_SITE_CONFIG: path to site.config.mjs file (default: <rootDir>/site.config.mjs)
+ */
+export function resolveProjectPaths(rootDir, env = process.env) {
+  const dataDir =
+    env.WBK_DATA_DIR && env.WBK_DATA_DIR.trim()
+      ? path.resolve(rootDir, env.WBK_DATA_DIR.trim())
+      : path.join(rootDir, 'data');
+  const siteConfigPath =
+    env.WBK_SITE_CONFIG && env.WBK_SITE_CONFIG.trim()
+      ? path.resolve(rootDir, env.WBK_SITE_CONFIG.trim())
+      : path.join(rootDir, 'site.config.mjs');
+  return { dataDir, siteConfigPath };
+}
+
+/**
+ * Dynamically load siteConfig from WBK_SITE_CONFIG (or default site.config.mjs).
+ */
+export async function loadSiteConfig(rootDir, env = process.env) {
+  const { siteConfigPath } = resolveProjectPaths(rootDir, env);
+  if (!fs.existsSync(siteConfigPath)) {
+    throw new Error(`site.config file not found: ${siteConfigPath}`);
+  }
+  const mod = await import(`${pathToFileURL(siteConfigPath).href}?t=${Date.now()}`);
+  return mod.siteConfig || mod.default || {};
 }

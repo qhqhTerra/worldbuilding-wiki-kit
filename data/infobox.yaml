@@ -1,0 +1,31 @@
+# 種別（type）ごとの Infobox 表示項目設定（サンプル）
+# ※ 各エンティティの extra_infobox もこの下に自動で表示されます。
+
+default:
+  - { key: region, label: 地域 }
+  - { key: era, label: 時代 }
+  - { key: activity_status, label: 稼働状態 }
+
+types:
+  country:
+    - { key: region, label: 地域 }
+    - { key: era, label: 時代 }
+    - { key: government, label: 政体 }
+    - { key: capital, label: 首都 }
+    - { key: population, label: 人口, format: number, unit: "人" }
+    - { key: area_km2, label: 面積, format: number, unit: " km²" }
+    - { key: density_per_km2, label: 人口密度, unit: " 人/km²", hide_when_empty: true }
+    - { key: activity_status, label: 稼働状態 }
+  continent:
+    - { key: region, label: 地域 }
+    - { key: era, label: 時代 }
+    - { key: area_km2, label: 面積, format: number, unit: " km²" }
+  landform:
+    - { key: region, label: 地域 }
+    - { key: era, label: 時代 }
+  sea:
+    - { key: region, label: 地域 }
+    - { key: era, label: 時代 }
+  person:
+    - { key: region, label: 活動地域 }
+    - { key: era, label: 時代 }

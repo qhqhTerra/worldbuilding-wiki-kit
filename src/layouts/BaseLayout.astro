@@ -1,31 +1,38 @@
 ---
 import '../styles/mediawiki.css';
 import db from '../generated/db.json';
-import { siteConfig } from '../../site.config.mjs';
-import { getNormalizedSiteConfig } from '../../scripts/site-paths.mjs';
 
 interface Props {
   title?: string;
-  activeTab?: 'main' | 'db' | 'categories' | 'stubs' | 'media' | 'recent' | 'open-issues' | 'article';
+  activeTab?: 'main' | 'db' | 'categories' | 'stubs' | 'media' | 'labels' | 'recent' | 'open-issues' | 'article';
   alternateJsonPath?: string;
   description?: string;
   noindex?: boolean;
 }
 
+const config = db.config;
+const messages = db.messages || {};
+
 const {
-  title = siteConfig.siteName,
+  title = config.siteName,
   activeTab = 'main',
   alternateJsonPath,
-  description = siteConfig.siteSubtitle,
+  description = config.siteSubtitle,
   noindex = false,
 } = Astro.props;
 
-const config = getNormalizedSiteConfig(siteConfig);
 const base = db.base_prefix || '';
 const fullTitle = title === config.siteName ? title : `${title} - ${config.siteName}`;
 const navGroups = Array.isArray(db.navigation) ? db.navigation : [];
 const canonicalPath = Astro.url?.pathname || `${base}/`;
 const canonicalUrl = `${db.site_origin}${canonicalPath}`;
+
+const headerNotice = config.noindexTestMode
+  ? messages['header.notice.test']
+  : messages['header.notice.public'];
+const showHeaderNotice = Boolean(headerNotice && headerNotice.tone !== 'hidden' && headerNotice.text);
+const stubNsLabel = messages['namespace.stub']?.text || config.labels.stubNamespace;
+const openIssuesNavLabel = messages['open_issues.nav_label']?.text || '要検討事項';
 ---
 <!doctype html>
 <html lang="ja">
@@ -46,8 +53,8 @@ const canonicalUrl = `${db.site_origin}${canonicalPath}`;
   </head>
   <body>
     <div class="mw-shell">
-      <aside class="mw-sidebar" aria-label="サイト案内">
-        <a class="mw-brand" href={`${base}/`}>
+      <aside class="mw-sidebar" aria-label="サイト案内" data-slot="sidebar-nav">
+        <a class="mw-brand" href={`${base}/`} data-slot="site-brand">
           <div class="mw-logo-box" aria-label={config.logoAlt}>{config.logoMark}</div>
           <div>
             <div class="mw-brand-title">{config.siteName}</div>
@@ -78,7 +85,7 @@ const canonicalUrl = `${db.site_origin}${canonicalPath}`;
 
       <div class="mw-main-col">
         <header class="mw-topbar">
-          <ul class="mw-tabs">
+          <ul class="mw-tabs" data-slot="topbar-tabs">
             <li><a class={activeTab === 'main' ? 'active' : ''} href={`${base}/`}>メインページ</a></li>
             {config.pages.database && (
               <li><a class={activeTab === 'db' ? 'active' : ''} href={`${base}/db/`}>DB探索</a></li>
@@ -87,7 +94,7 @@ const canonicalUrl = `${db.site_origin}${canonicalPath}`;
               <li><a class={activeTab === 'categories' ? 'active' : ''} href={`${base}/categories/`}>カテゴリ</a></li>
             )}
             {config.pages.stubs && (
-              <li><a class={activeTab === 'stubs' ? 'active' : ''} href={`${base}/stubs/`}>{config.labels.stubNamespace}</a></li>
+              <li><a class={activeTab === 'stubs' ? 'active' : ''} href={`${base}/stubs/`}>{stubNsLabel}</a></li>
             )}
             {config.pages.media && (
               <li><a class={activeTab === 'media' ? 'active' : ''} href={`${base}/media/`}>画像・メディア</a></li>
@@ -96,19 +103,27 @@ const canonicalUrl = `${db.site_origin}${canonicalPath}`;
               <li><a class={activeTab === 'recent' ? 'active' : ''} href={`${base}/recent/`}>最近の更新</a></li>
             )}
             {config.pages.openIssues && (
-              <li><a class={activeTab === 'open-issues' ? 'active' : ''} href={`${base}/open-issues/`}>要検討事項</a></li>
+              <li><a class={activeTab === 'open-issues' ? 'active' : ''} href={`${base}/open-issues/`}>{openIssuesNavLabel}</a></li>
             )}
           </ul>
-          <div class="mw-topbar-note">
-            {config.noindexTestMode ? 'テスト公開モード (noindex)' : '公開モード'}
-          </div>
+          {showHeaderNotice && (
+            <div class={`mw-topbar-note mw-tone-${headerNotice.tone || 'default'}`} data-slot="header-notice">
+              {headerNotice.link_href ? (
+                <a href={headerNotice.link_href} rel={headerNotice.link_external ? 'noopener noreferrer' : undefined}>
+                  {headerNotice.text}
+                </a>
+              ) : (
+                headerNotice.text
+              )}
+            </div>
+          )}
         </header>
 
         <main class="mw-content">
           <slot />
         </main>
 
-        <footer class="mw-footer">
+        <footer class="mw-footer" data-slot="footer">
           <p>
             創作本文および設定データ（<code>data/</code>）は特記なき限り
             <a href={config.contentLicenseUrl}>{config.contentLicenseName}</a> の下で公開されています。

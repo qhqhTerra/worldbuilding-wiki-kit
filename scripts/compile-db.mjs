@@ -16,20 +16,39 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import yaml from 'js-yaml';
 import { Marked } from 'marked';
-import { siteConfig as rawSiteConfig } from '../site.config.mjs';
 import {
   getNormalizedSiteConfig,
+  loadSiteConfig,
+  resolveProjectPaths,
   resolveSitePaths,
   validateSiteConfig,
 } from './site-paths.mjs';
 import { sanitizeHref, sanitizeHtmlContent } from './html-sanitizer.mjs';
 import { collectAndCopyMedia, parseCommonsSpec } from './media-helper.mjs';
 import { parseMarkDefinitions, resolveEntityMarks } from './marks-helper.mjs';
+import {
+  coerceStringArrayField,
+  coerceStringField,
+  normalizeYamlDates,
+} from './yaml-normalize.mjs';
+import {
+  extractInlineLabels,
+  matchSectionLabels,
+  parseLabels,
+  parseMessages,
+  resolveEntityPageLabels,
+} from './labels-and-messages.mjs';
+import {
+  buildEntityInfoboxRows,
+  parseInfoboxConfig,
+  validateVocabularies,
+} from './vocab-and-infobox.mjs';
+import { writeExportBundles } from './export-bundles.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, '..');
-const DATA_DIR = path.join(ROOT, 'data');
+const { dataDir: DATA_DIR } = resolveProjectPaths(ROOT);
 const ENTITIES_DIR = path.join(DATA_DIR, 'entities');
 const PROFILES_DIR = path.join(DATA_DIR, 'profiles');
 const GEN_DIR = path.join(ROOT, 'src', 'generated');
@@ -68,7 +87,8 @@ function readTextIfExists(filePath) {
 function loadYamlSafe(text, fileLabel) {
   if (!text) return {};
   try {
-    return yaml.load(stripBom(text), { filename: fileLabel }) || {};
+    const loaded = yaml.load(stripBom(text), { filename: fileLabel });
+    return normalizeYamlDates(loaded) || {};
   } catch (err) {
     console.error(`[ERROR] YAML parse failed in ${fileLabel}: ${err.message}`);
     process.exit(1);
@@ -182,22 +202,6 @@ function extractAndResolveFootnotes(mdBody, entityId, warnings, placeholders) {
   }
 
   return { md: replacedMd, footnotes: orderedFootnotes };
-}
-
-function convertReviewTags(mdBody, placeholders) {
-  const reviewItems = [];
-  const converted = mdBody.replace(/`?\[(要検討|未判定)(?:[:：]\s*([^\]]+))?\]`?/g, (full, kind, detail) => {
-    const cleanDetail = (detail || '').trim();
-    const anchorId = `review-${reviewItems.length + 1}`;
-    reviewItems.push({ kind, detail: cleanDetail || kind, anchor_id: anchorId });
-    const title = cleanDetail ? `${kind}: ${cleanDetail}` : kind;
-    const token = `@@WBKTOKEN${placeholders.length}@@`;
-    placeholders.push(
-      `<sup class="needs-review" id="${anchorId}" title="${escapeHtml(title)}">[${escapeHtml(kind)}]</sup>`
-    );
-    return token;
-  });
-  return { md: converted, reviewItems };
 }
 
 function parseCategoriesMarkdown(mdText, warnings) {
@@ -498,23 +502,34 @@ function makeHeadingAnchor(plainText, usedAnchors) {
   return candidate;
 }
 
-function addHeadingIdsAndExtractToc(htmlStr) {
+function addHeadingIdsAndExtractToc(htmlStr, sectionRules = []) {
   const toc = [];
   const usedAnchors = new Set();
   const out = htmlStr.replace(/<(h[23])>([\s\S]*?)<\/\1>/gi, (full, tag, inner) => {
-    // Strip compiler footnotes/review tags from plain text used for TOC and anchor ID
+    // Strip compiler footnotes/inline labels from plain text used for TOC and anchor ID
     const withoutSups = inner.replace(/<sup\b[^>]*>[\s\S]*?<\/sup>/gi, '');
     const plainText = decodeBasicEntities(withoutSups.replace(/<[^>]+>/g, '').trim());
     const id = makeHeadingAnchor(plainText, usedAnchors);
+    const matchedRules = matchSectionLabels(plainText, sectionRules);
     toc.push({ id, level: Number(tag.slice(1)), text: plainText || id });
-    return `<${tag} id="${escapeHtml(id)}">${inner}</${tag}>`;
+
+    const badges = matchedRules
+      .filter((r) => r.tone !== 'hidden')
+      .map((r) => {
+        const innerText = escapeHtml(r.text);
+        if (r.link_href) {
+          return ` <a class="mw-label mw-section-label mw-tone-${r.tone}" href="${escapeHtml(r.link_href)}"${r.link_external ? ' rel="noopener noreferrer"' : ''}>${innerText}</a>`;
+        }
+        return ` <span class="mw-label mw-section-label mw-tone-${r.tone}">${innerText}</span>`;
+      })
+      .join('');
+
+    return `<${tag} id="${escapeHtml(id)}">${inner}${badges}</${tag}>`;
   });
   return { html: out, toc };
 }
 
-const NON_CANON_HEADING_RE = /(旧設定|撤回|未確定|検討中|アイディア|アイデア|没案)/;
-
-function applyAutoLinks(htmlStr, selfId, autoTerms, preLinkedIds, basePrefix, stubsPageEnabled) {
+function applyAutoLinks(htmlStr, selfId, autoTerms, preLinkedIds, basePrefix, stubsPageEnabled, sectionRules = []) {
   const linkedTargets = new Set(preLinkedIds);
   const referencedIds = new Set(preLinkedIds);
 
@@ -529,8 +544,8 @@ function applyAutoLinks(htmlStr, selfId, autoTerms, preLinkedIds, basePrefix, st
   const tokens = htmlStr.split(/(<[^>]+>)/g);
   const skipTags = new Set(['h1', 'h2', 'h3', 'h4', 'a', 'code', 'pre', 'sup', 'rt', 'rp']);
   let skipDepth = 0;
-  let inNonCanonSection = false;
-  let nonCanonLevel = 0;
+  let inNoAutoLinkSection = false;
+  let noAutoLinkLevel = 0;
   let capturingHeadingLevel = 0;
   let headingBuf = '';
 
@@ -551,12 +566,14 @@ function applyAutoLinks(htmlStr, selfId, autoTerms, preLinkedIds, basePrefix, st
         if (skipTags.has(tag)) skipDepth = Math.max(0, skipDepth - 1);
         if ((tag === 'h2' || tag === 'h3') && capturingHeadingLevel === Number(tag.slice(1))) {
           const lvl = capturingHeadingLevel;
-          if (NON_CANON_HEADING_RE.test(headingBuf)) {
-            inNonCanonSection = true;
-            nonCanonLevel = lvl;
-          } else if (inNonCanonSection && lvl <= nonCanonLevel) {
-            inNonCanonSection = false;
-            nonCanonLevel = 0;
+          const matched = matchSectionLabels(headingBuf, sectionRules);
+          const blocksAutoLink = matched.some((r) => r.autolink === false);
+          if (blocksAutoLink) {
+            inNoAutoLinkSection = true;
+            noAutoLinkLevel = lvl;
+          } else if (inNoAutoLinkSection && lvl <= noAutoLinkLevel) {
+            inNoAutoLinkSection = false;
+            noAutoLinkLevel = 0;
           }
           capturingHeadingLevel = 0;
           headingBuf = '';
@@ -566,7 +583,7 @@ function applyAutoLinks(htmlStr, selfId, autoTerms, preLinkedIds, basePrefix, st
     }
 
     if (capturingHeadingLevel > 0) headingBuf += tok;
-    if (skipDepth > 0 || inNonCanonSection) return tok;
+    if (skipDepth > 0 || inNoAutoLinkSection) return tok;
 
     return tok.replace(pattern, (word) => {
       const info = termMap.get(word);
@@ -589,9 +606,11 @@ function applyAutoLinks(htmlStr, selfId, autoTerms, preLinkedIds, basePrefix, st
 /**
  * Build default sidebar groups respecting siteConfig.pages.
  */
-function buildDefaultNavigation(config, basePrefix) {
+function buildDefaultNavigation(config, basePrefix, messages) {
   const repoUrl = config.repositoryUrl;
   const branch = config.repositoryBranch;
+  const stubNs = messages?.['namespace.stub']?.text || config.labels.stubNamespace;
+  const openIssuesLabel = messages?.['open_issues.title']?.text || '要検討事項一覧';
   const navItems = [{ label: 'メインページ', href: `${basePrefix}/`, external: false }];
 
   if (config.pages.database) {
@@ -601,16 +620,19 @@ function buildDefaultNavigation(config, basePrefix) {
     navItems.push({ label: 'カテゴリツリー', href: `${basePrefix}/categories/`, external: false });
   }
   if (config.pages.stubs) {
-    navItems.push({ label: `${config.labels.stubNamespace}（赤リンク）`, href: `${basePrefix}/stubs/`, external: false });
+    navItems.push({ label: `${stubNs}（赤リンク）`, href: `${basePrefix}/stubs/`, external: false });
   }
   if (config.pages.media) {
     navItems.push({ label: '画像・メディア一覧', href: `${basePrefix}/media/`, external: false });
+  }
+  if (config.pages.labels) {
+    navItems.push({ label: 'ラベル見本', href: `${basePrefix}/labels/`, external: false });
   }
   if (config.pages.recent) {
     navItems.push({ label: '最近の更新', href: `${basePrefix}/recent/`, external: false });
   }
   if (config.pages.openIssues) {
-    navItems.push({ label: '要検討事項一覧', href: `${basePrefix}/open-issues/`, external: false });
+    navItems.push({ label: openIssuesLabel, href: `${basePrefix}/open-issues/`, external: false });
   }
 
   const machineItems = [
@@ -618,6 +640,7 @@ function buildDefaultNavigation(config, basePrefix) {
     { label: 'entities.json', href: `${basePrefix}/entities.json`, external: false },
     { label: 'カテゴリ所属レポート', href: `${basePrefix}/category-report.md`, external: false },
     { label: 'メディア一覧レポート', href: `${basePrefix}/media-report.md`, external: false },
+    { label: 'LLM向けまとめ (all-main.md)', href: `${basePrefix}/bundles/all-main.md`, external: false },
   ];
   if (config.pages.rss) {
     machineItems.push({ label: 'RSS フィード', href: `${basePrefix}/rss.xml`, external: false });
@@ -684,6 +707,12 @@ function createInternalPathValidator({ config, entityMap, categoryMap, authorPro
       }
       return;
     }
+    if (normalized === '/labels') {
+      if (!config.pages.labels) {
+        warnings.push(`[WARN] ${label} links to "${clean}", but pages.labels is false.`);
+      }
+      return;
+    }
     if (normalized === '/open-issues') {
       if (!config.pages.openIssues) {
         warnings.push(`[WARN] ${label} links to "${clean}", but pages.openIssues is false.`);
@@ -721,7 +750,8 @@ function createInternalPathValidator({ config, entityMap, categoryMap, authorPro
       normalized === '/entities.json' ||
       normalized === '/category-report.md' ||
       normalized === '/media-report.md' ||
-      normalized === '/robots.txt'
+      normalized === '/robots.txt' ||
+      normalized.startsWith('/bundles/')
     ) {
       return;
     }
@@ -742,18 +772,18 @@ function createInternalPathValidator({ config, entityMap, categoryMap, authorPro
 /**
  * Parse optional data/navigation.yaml and validate internal/external links.
  */
-function resolveNavigation({ config, basePrefix, validateInternalPath, warnings }) {
+function resolveNavigation({ config, basePrefix, messages, validateInternalPath, warnings }) {
   const navPath = path.join(DATA_DIR, 'navigation.yaml');
   const rawText = readTextIfExists(navPath);
   if (!rawText) {
-    return buildDefaultNavigation(config, basePrefix);
+    return buildDefaultNavigation(config, basePrefix, messages);
   }
 
   const parsed = loadYamlSafe(rawText, 'data/navigation.yaml');
   const rawGroups = Array.isArray(parsed.sidebar) ? parsed.sidebar : [];
   if (rawGroups.length === 0) {
     warnings.push('[WARN] data/navigation.yaml has no sidebar groups; falling back to default sidebar.');
-    return buildDefaultNavigation(config, basePrefix);
+    return buildDefaultNavigation(config, basePrefix, messages);
   }
 
   const resolvedGroups = [];
@@ -792,7 +822,7 @@ function resolveNavigation({ config, basePrefix, validateInternalPath, warnings 
     }
   }
 
-  return resolvedGroups.length > 0 ? resolvedGroups : buildDefaultNavigation(config, basePrefix);
+  return resolvedGroups.length > 0 ? resolvedGroups : buildDefaultNavigation(config, basePrefix, messages);
 }
 
 function normalizeSortDate(rawDate) {
@@ -833,11 +863,12 @@ function writeGitHubStepSummary({ summaryPath, entities, warnings, openIssues })
   }
 }
 
-function main() {
+async function main() {
   const strictMode = process.argv.includes('--strict');
   const warnings = [];
   const errors = [];
 
+  const rawSiteConfig = await loadSiteConfig(ROOT);
   validateSiteConfig(rawSiteConfig, warnings);
   const config = getNormalizedSiteConfig(rawSiteConfig);
   const { siteOrigin, basePrefix, absoluteBase } = resolveSitePaths(config);
@@ -965,10 +996,14 @@ function main() {
 
   // 2. Stubs
   const stubsRaw = loadYamlSafe(readTextIfExists(path.join(DATA_DIR, 'stubs.yaml')), 'data/stubs.yaml');
-  const stubs = (Array.isArray(stubsRaw.stubs) ? stubsRaw.stubs : []).map((s) => ({
-    ...s,
-    mentioned_in: [],
-  }));
+  const stubs = (Array.isArray(stubsRaw.stubs) ? stubsRaw.stubs : []).map((rawStub, idx) => {
+    const s = { ...rawStub, mentioned_in: [] };
+    const lbl = `data/stubs.yaml stubs[${idx}]`;
+    coerceStringField(s, 'id', lbl, warnings);
+    coerceStringField(s, 'name', lbl, warnings);
+    coerceStringArrayField(s, 'aliases', lbl, warnings);
+    return s;
+  });
   const stubMap = new Map(stubs.map((s) => [s.id, s]));
 
   // 3. Categories
@@ -997,6 +1032,20 @@ function main() {
       }
 
       const meta = loadYamlSafe(metaText, metaRel);
+      coerceStringField(meta, 'id', metaRel, warnings);
+      coerceStringField(meta, 'code', metaRel, warnings);
+      coerceStringField(meta, 'name', metaRel, warnings);
+      coerceStringField(meta, 'type', metaRel, warnings);
+      coerceStringField(meta, 'region', metaRel, warnings);
+      coerceStringField(meta, 'era', metaRel, warnings);
+      coerceStringField(meta, 'status', metaRel, warnings);
+      coerceStringField(meta, 'activity_status', metaRel, warnings);
+      coerceStringField(meta, 'canon_level', metaRel, warnings);
+      coerceStringArrayField(meta, 'aliases', metaRel, warnings);
+      coerceStringArrayField(meta, 'deprecated_aliases', metaRel, warnings);
+      coerceStringArrayField(meta, 'categories', metaRel, warnings);
+      coerceStringArrayField(meta, 'labels', metaRel, warnings);
+
       if (!meta.id || !meta.name) {
         errors.push(`[ERROR] ${metaRel} requires "id" and "name".`);
         continue;
@@ -1095,14 +1144,19 @@ function main() {
           ? Math.round((pop / area) * 10) / 10
           : null;
 
-      const canonLevel =
-        meta.canon_level || (meta.status === '正史確定' ? 'canonical' : 'provisional');
+      // Removed legacy status === '正史確定' -> 'canonical' heuristic; use labels / canon_level explicitly.
+      const canonLevel = meta.canon_level ? String(meta.canon_level).trim() : null;
       const bodyKind = bodyMd ? bodyMeta.body_kind || 'article' : 'none';
 
       entities.push({
         ...meta,
         provenance,
         canon_level: canonLevel,
+        labels: Array.isArray(meta.labels) ? meta.labels : [],
+        resolved_labels: [],
+        autolink_allowed: true,
+        export_mode: 'main',
+        infobox_rows: [],
         body_kind: bodyKind,
         aliases: Array.isArray(meta.aliases) ? meta.aliases : [],
         deprecated_aliases: Array.isArray(meta.deprecated_aliases) ? meta.deprecated_aliases : [],
@@ -1196,8 +1250,62 @@ function main() {
     }
   }
 
+  // 5b. Shared internal path validator, messages (data/messages.yaml), labels (data/labels.yaml),
+  //     fixed vocabularies (data/vocabularies.yaml), and per-type infobox config (data/infobox.yaml)
+  const validateInternalPath = createInternalPathValidator({
+    config,
+    entityMap,
+    categoryMap,
+    authorProfiles: authors,
+    warnings,
+  });
+
+  const messagesRaw = loadYamlSafe(
+    readTextIfExists(path.join(DATA_DIR, 'messages.yaml')),
+    'data/messages.yaml'
+  );
+  const messages = parseMessages({
+    rawObj: messagesRaw,
+    config,
+    basePrefix,
+    validateInternalPath,
+    warnings,
+  });
+
+  const labelsPath = path.join(DATA_DIR, 'labels.yaml');
+  const hasLabelsFile = fs.existsSync(labelsPath);
+  const labelsRaw = loadYamlSafe(readTextIfExists(labelsPath), 'data/labels.yaml');
+  const labelsConfig = parseLabels({
+    rawObj: labelsRaw,
+    hasFile: hasLabelsFile,
+    basePrefix,
+    validateInternalPath,
+    warnings,
+  });
+
+  for (const e of entities) {
+    const resolved = resolveEntityPageLabels(e, labelsConfig, warnings);
+    e.resolved_labels = resolved.resolved_labels;
+    e.autolink_allowed = resolved.autolink_allowed;
+    e.export_mode = resolved.export_mode;
+  }
+
+  const vocabRaw = loadYamlSafe(
+    readTextIfExists(path.join(DATA_DIR, 'vocabularies.yaml')),
+    'data/vocabularies.yaml'
+  );
+  validateVocabularies(entities, vocabRaw, warnings);
+
+  const infoboxPath = path.join(DATA_DIR, 'infobox.yaml');
+  const hasInfoboxFile = fs.existsSync(infoboxPath);
+  const infoboxRaw = loadYamlSafe(readTextIfExists(infoboxPath), 'data/infobox.yaml');
+  const infoboxConfig = parseInfoboxConfig(infoboxRaw, hasInfoboxFile, warnings);
+  for (const e of entities) {
+    e.infobox_rows = buildEntityInfoboxRows(e, infoboxConfig);
+  }
+
   // 6. Link dictionaries
-  // - U5 boundary fix: stubs whose id matches ANY existing entity (even explicit_only / idea / deprecated / disabled)
+  // - U5 boundary fix: stubs whose id matches ANY existing entity (even explicit_only / autolink:false / disabled)
   //   are excluded from BOTH explicit and auto links, with warning.
   // - Ambiguous auto-link terms matching multiple entities (or multiple stubs) are withheld with warning
   //   instead of silently letting folder alphabetical order win.
@@ -1213,7 +1321,7 @@ function main() {
 
   for (const e of entities) {
     const mode = e.link_mode || 'auto';
-    const allowAutoByCanon = e.canon_level !== 'idea' && e.canon_level !== 'deprecated';
+    const allowAutoByLabel = e.autolink_allowed !== false;
     const info = {
       target_id: e.id,
       has_article: e.has_article,
@@ -1232,7 +1340,7 @@ function main() {
       }
     }
 
-    if (mode === 'auto' && allowAutoByCanon) {
+    if (mode === 'auto' && allowAutoByLabel) {
       for (const term of [e.name, ...e.aliases]) {
         registerAutoCandidate(term, info);
       }
@@ -1298,9 +1406,9 @@ function main() {
     if (e.has_article) {
       const placeholders = [];
       const { md: withFootnotes, footnotes } = extractAndResolveFootnotes(e.body_md, e.id, warnings, placeholders);
-      const { md: withReviewTags, reviewItems } = convertReviewTags(withFootnotes, placeholders);
+      const { md: withInlineLabels, inlineItems } = extractInlineLabels(withFootnotes, labelsConfig, placeholders);
       const { md: withExplicit, explicitLinkedIds } = resolveExplicitLinks(
-        withReviewTags,
+        withInlineLabels,
         e.id,
         explicitLookup,
         interwikiPrefixes,
@@ -1315,23 +1423,24 @@ function main() {
       const sanitizedHtml = renderMarkdownSanitized(withCommons, bodyCtx, warnings);
       const withLocalMedia = resolveLocalImagesAndFigures(sanitizedHtml, e, mediaRegistry, bodyCtx);
       const restoredHtml = restorePlaceholders(withLocalMedia, placeholders);
-      const { html: withIds, toc } = addHeadingIdsAndExtractToc(restoredHtml);
+      const { html: withIds, toc } = addHeadingIdsAndExtractToc(restoredHtml, labelsConfig.section);
       const { html: linkedHtml, referencedIds } = applyAutoLinks(
         withIds,
         e.id,
         autoTerms,
         explicitLinkedIds,
         basePrefix,
-        stubsPageEnabled
+        stubsPageEnabled,
+        labelsConfig.section
       );
 
       e.body_html = linkedHtml;
       e.toc = toc;
       e.footnotes = footnotes;
-      e.review_items = reviewItems;
+      e.review_items = inlineItems.filter((ri) => ri.list);
       e.references = referencedIds;
 
-      for (const ri of reviewItems) {
+      for (const ri of e.review_items) {
         openIssues.push({
           entity_id: e.id,
           entity_name: e.name,
@@ -1339,6 +1448,7 @@ function main() {
           body_kind: e.body_kind,
           kind: ri.kind,
           detail: ri.detail,
+          tone: ri.tone,
           anchor_id: ri.anchor_id,
         });
       }
@@ -1602,18 +1712,11 @@ function main() {
     e.infobox_images_resolved = resolvedInfoboxImages;
   }
 
-  // 8c. Shared internal path validator, sidebar navigation, and page marks (data/marks.yaml + data/page_marks.yaml)
-  const validateInternalPath = createInternalPathValidator({
-    config,
-    entityMap,
-    categoryMap,
-    authorProfiles,
-    warnings,
-  });
-
+  // 8c. Sidebar navigation & page marks (data/marks.yaml + data/page_marks.yaml)
   const navigation = resolveNavigation({
     config,
     basePrefix,
+    messages,
     validateInternalPath,
     warnings,
   });
@@ -1638,8 +1741,26 @@ function main() {
     warnings,
   });
 
+  // 8d. Generate LLM / NotebookLM Markdown bundles with `export` switch filtering
+  const bundlesManifest = writeExportBundles({
+    entities,
+    sectionRules: labelsConfig.section,
+    outputDir: path.join(PUBLIC_DIR, 'bundles'),
+    siteName: config.siteName,
+  });
+
   // 9. Write src/generated/db.json
+  const serializableLabelsConfig = {
+    has_file: labelsConfig.has_file,
+    page: labelsConfig.page,
+    section: labelsConfig.section,
+    inline: labelsConfig.inline,
+  };
   const dbPayload = {
+    config,
+    messages,
+    labels_config: serializableLabelsConfig,
+    bundles: bundlesManifest,
     base_prefix: basePrefix,
     site_origin: siteOrigin,
     absolute_base: absoluteBase,
@@ -1671,6 +1792,14 @@ function main() {
     deprecated_aliases: e.deprecated_aliases,
     type: e.type || null,
     canon_level: e.canon_level,
+    labels: (e.resolved_labels || []).map((l) => ({
+      id: l.id,
+      text: l.text,
+      tone: l.tone,
+      autolink: l.autolink,
+      export: l.export,
+    })),
+    export_mode: e.export_mode,
     status: e.status || null,
     activity_status: e.activity_status || null,
     has_article: e.has_article,
@@ -1828,30 +1957,64 @@ function main() {
   const completedArticles = entities.filter((e) => e.body_kind === 'article');
   const dbSheetsAndRecords = entities.filter((e) => e.body_kind !== 'article');
 
+  function formatEntityLabelTag(e) {
+    if (e.resolved_labels && e.resolved_labels.length > 0) {
+      return e.resolved_labels.map((l) => l.text).join(' / ');
+    }
+    return e.canon_level || '—';
+  }
+
   const llmsLines = [
     `# ${config.siteName}`,
     '',
     `> ${config.siteSubtitle}`,
-    '> 優先参照順位: ①完成品Wiki記事（没案・未確定メモを分離済み） ＞ ②データベース整理シート・未記事化レコード ＞ ③非正本（AI要約・未確定アイディア・旧設定）。',
-    '> 用語区別: JSON の `layers.*.canonical` は「編集者が正式な管理対象として採用した本文・追記と、再生成可能な補助資料の区別（管理上の正本性）」を示し、`canon_level` は「作中の正史採用段階（canonical / provisional / idea / deprecated：正史性）」を示します。実際の執筆者やAI補助の有無は別項目で扱います。',
+    `> ${messages['llms.priority_note'].text}`,
+    `> ${messages['llms.canonical_note'].text}`,
     `> コンテンツライセンス: ${config.contentLicenseName} (${config.contentLicenseUrl})`,
     '',
     '## 機械可読データ・探索導線',
     `- 全エンティティ構造化JSON: ${absoluteBase}/entities.json`,
     `- カテゴリ所属レポート(Markdown): ${absoluteBase}/category-report.md`,
+    `- LLM向けまとめバンドル(main出力): ${absoluteBase}/bundles/all-main.md`,
+    `- LLM向けバンドル一覧(JSON): ${absoluteBase}/bundles/index.json`,
   ];
   if (config.pages.database) llmsLines.push(`- DB探索ビュー: ${absoluteBase}/db/`);
   if (config.pages.categories) llmsLines.push(`- カテゴリ一覧: ${absoluteBase}/categories/`);
   if (config.pages.media) llmsLines.push(`- 画像・メディア一覧: ${absoluteBase}/media/`);
+  if (config.pages.labels) llmsLines.push(`- ラベル見本: ${absoluteBase}/labels/`);
   if (config.pages.recent) llmsLines.push(`- 最近の更新: ${absoluteBase}/recent/`);
   if (config.pages.rss) llmsLines.push(`- RSS フィード: ${absoluteBase}/rss.xml`);
+
+  if (
+    labelsConfig.page.values.length > 0 ||
+    labelsConfig.section.length > 0 ||
+    labelsConfig.inline.length > 0
+  ) {
+    llmsLines.push('', '## ラベル定義（ページ・節・文中）');
+    for (const pl of labelsConfig.page.values) {
+      llmsLines.push(
+        `- [ページ] \`${pl.id}\`: ${pl.text} (tone=${pl.tone}, autolink=${pl.autolink}, export=${pl.export})`
+      );
+    }
+    for (const sl of labelsConfig.section) {
+      llmsLines.push(
+        `- [節] \`${sl.id}\`: ${sl.text} (match=${sl.match.join('/')}, tone=${sl.tone}, autolink=${sl.autolink}, export=${sl.export})`
+      );
+    }
+    for (const il of labelsConfig.inline) {
+      llmsLines.push(
+        `- [文中] \`[${il.keyword}]\`: ${il.text} (tone=${il.tone}, list=${il.list})`
+      );
+    }
+  }
+
   llmsLines.push('', '## 完成品Wiki記事（優先参照）');
 
   for (const e of completedArticles) {
     const codeTag = e.code ? `[${e.code}] ` : '';
     const parentNote = e.parent_id ? ` / 親記事: ${e.parent_id}` : '';
     llmsLines.push(
-      `- ${codeTag}[${e.name}](${absoluteBase}/wiki/${e.id}) ([JSON](${absoluteBase}/api/wiki/${e.id}.json)) [${e.status || e.canon_level}${parentNote}]`
+      `- ${codeTag}[${e.name}](${absoluteBase}/wiki/${e.id}) ([JSON](${absoluteBase}/api/wiki/${e.id}.json)) [${formatEntityLabelTag(e)}${parentNote}]`
     );
   }
   llmsLines.push('', '## データベース層（整理シート・未記事化レコード）');
@@ -1859,7 +2022,7 @@ function main() {
     const codeTag = e.code ? `[${e.code}] ` : '';
     const kindLabel = e.body_kind === 'factsheet' ? '整理シート' : 'DB登録のみ';
     llmsLines.push(
-      `- ${codeTag}[${e.name}](${absoluteBase}/wiki/${e.id}) ([JSON](${absoluteBase}/api/wiki/${e.id}.json)) [${kindLabel} / ${e.status || e.canon_level}]`
+      `- ${codeTag}[${e.name}](${absoluteBase}/wiki/${e.id}) ([JSON](${absoluteBase}/api/wiki/${e.id}.json)) [${kindLabel} / ${formatEntityLabelTag(e)}]`
     );
   }
   if (config.pages.categories) {
@@ -1898,4 +2061,7 @@ function main() {
   }
 }
 
-main();
+main().catch((err) => {
+  console.error(`[ERROR] Compiler failed: ${err?.stack || err}`);
+  process.exit(1);
+});

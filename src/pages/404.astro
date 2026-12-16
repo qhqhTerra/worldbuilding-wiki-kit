@@ -1,11 +1,11 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import db from '../generated/db.json';
-import { siteConfig } from '../../site.config.mjs';
-import { getNormalizedSiteConfig } from '../../scripts/site-paths.mjs';
 
-const config = getNormalizedSiteConfig(siteConfig);
+const config = db.config;
+const messages = db.messages || {};
 const base = db.base_prefix || '';
+const stubNsLabel = messages['namespace.stub']?.text || config.labels.stubNamespace;
 ---
 <BaseLayout title="ページが見つかりません (404)" noindex={true}>
   <h1>ページが見つかりません (404)</h1>
@@ -24,7 +24,10 @@ const base = db.base_prefix || '';
       <li><a href={`${base}/categories/`}>カテゴリツリーを見る</a></li>
     )}
     {config.pages.stubs && (
-      <li><a href={`${base}/stubs/`}>{config.labels.stubNamespace}（赤リンク）一覧を見る</a></li>
+      <li><a href={`${base}/stubs/`}>{stubNsLabel}（赤リンク）一覧を見る</a></li>
+    )}
+    {config.pages.media && (
+      <li><a href={`${base}/media/`}>画像・メディア一覧を見る</a></li>
     )}
     {config.pages.recent && (
       <li><a href={`${base}/recent/`}>最近の更新を見る</a></li>

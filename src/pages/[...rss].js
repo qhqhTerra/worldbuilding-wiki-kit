@@ -1,16 +1,13 @@
 import rss from '@astrojs/rss';
 import db from '../generated/db.json';
-import { siteConfig } from '../../site.config.mjs';
-import { getNormalizedSiteConfig } from '../../scripts/site-paths.mjs';
 
 export function getStaticPaths() {
-  const config = getNormalizedSiteConfig(siteConfig);
-  if (!config.pages.rss) return [];
+  if (!db.config.pages.rss) return [];
   return [{ params: { rss: 'rss.xml' } }];
 }
 
 export function GET(context) {
-  const config = getNormalizedSiteConfig(siteConfig);
+  const config = db.config;
   const base = db.base_prefix || '';
   const items = (db.recent_changes || []).slice(0, 50).map((rc) => {
     const parsed = Date.parse(rc.date || '');

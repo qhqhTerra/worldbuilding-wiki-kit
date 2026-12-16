@@ -1,12 +1,9 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import db from '../../generated/db.json';
-import { siteConfig } from '../../../site.config.mjs';
-import { getNormalizedSiteConfig } from '../../../scripts/site-paths.mjs';
 
 export function getStaticPaths() {
-  const config = getNormalizedSiteConfig(siteConfig);
-  if (!config.pages.categories) return [];
+  if (!db.config.pages.categories) return [];
   return [{ params: { slug: undefined } }];
 }
 

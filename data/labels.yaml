@@ -1,0 +1,18 @@
+# 編集者が記事・節・文中に貼るラベルの定義（サンプル）
+# ※ キット本体は既定の言葉を持ちません。このファイルを削除するとラベル表示なしで動作します。
+
+page:
+  caption: "区分"
+  values:
+    canonical:   { text: "正史確定", tone: muted }
+    provisional: { text: "検討中", tone: notice }
+    idea:        { text: "未確定アイディア", tone: notice, autolink: false, export: separate }
+    deprecated:  { text: "旧設定", tone: muted, autolink: false, export: exclude }
+
+section:
+  old:  { match: [旧設定, 撤回, 没案], text: "旧設定", tone: muted, autolink: false, export: exclude }
+  idea: { match: [未確定, 検討中, アイディア, アイデア], text: "未確定", tone: notice, autolink: false, export: separate }
+
+inline:
+  要検討: { tone: warning, list: true }
+  未判定: { tone: notice, list: true }

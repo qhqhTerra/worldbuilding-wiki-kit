@@ -1,0 +1,167 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import db from '../../generated/db.json';
+
+export function getStaticPaths() {
+  if (!db.config.pages.labels) return [];
+  return [{ params: { slug: undefined } }];
+}
+
+const labelsConfig = db.labels_config || { has_file: false, page: { caption: '', values: [] }, section: [], inline: [] };
+const tones = [
+  { id: 'muted', desc: '淡い（控えめな補助表示）' },
+  { id: 'default', desc: '通常（標準の表示）' },
+  { id: 'notice', desc: '注意（青系の案内表示）' },
+  { id: 'warning', desc: '警告（黄・橙系の注意喚起）' },
+  { id: 'strong', desc: '強調（赤系の強い表示）' },
+  { id: 'hidden', desc: '非表示（画面に出さず振る舞いスイッチのみ有効）' },
+];
+---
+<BaseLayout title="ラベル見本" activeTab="labels">
+  <h1>ラベル見本</h1>
+  <p class="mw-site-sub">
+    <code>data/labels.yaml</code> で定義されたページ・節・文中ラベルの見た目と振る舞いスイッチ一覧
+  </p>
+
+  <h2>1. 濃さ（tone）の 6 段階見本</h2>
+  <table class="wikitable">
+    <thead>
+      <tr>
+        <th>tone</th>
+        <th>ラベル表示例</th>
+        <th>文中ラベル表示例</th>
+        <th>用途目安</th>
+      </tr>
+    </thead>
+    <tbody>
+      {tones.map((t) => (
+        <tr>
+          <td><code>{t.id}</code></td>
+          <td>
+            {t.id === 'hidden' ? (
+              <span style="color:var(--mw-muted);">（画面非表示）</span>
+            ) : (
+              <span class={`mw-label mw-tone-${t.id}`}>見本ラベル</span>
+            )}
+          </td>
+          <td>
+            {t.id === 'hidden' ? (
+              <span style="color:var(--mw-muted);">（画面非表示）</span>
+            ) : (
+              <span>本文<sup class={`mw-inline-label mw-tone-${t.id}`}>[見本]</sup></span>
+            )}
+          </td>
+          <td>{t.desc}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+
+  {!labelsConfig.has_file && (
+    <div class="ambox">
+      現在 <code>data/labels.yaml</code> は配置されていません。必要な場合のみ <code>data/labels.yaml</code> を作成すると、このページに定義済みラベルが一覧表示されます。
+    </div>
+  )}
+
+  <h2>2. ページラベル（<code>page.values</code>）</h2>
+  {labelsConfig.page?.values?.length > 0 ? (
+    <table class="wikitable">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>表示見本</th>
+          <th>tone</th>
+          <th>autolink</th>
+          <th>export</th>
+        </tr>
+      </thead>
+      <tbody>
+        {labelsConfig.page.values.map((pl) => (
+          <tr>
+            <td><code>{pl.id}</code></td>
+            <td>
+              {pl.tone === 'hidden' ? (
+                <span style="color:var(--mw-muted);">（非表示: {pl.text}）</span>
+              ) : (
+                <span class={`mw-label mw-tone-${pl.tone}`}>{pl.text}</span>
+              )}
+            </td>
+            <td><code>{pl.tone}</code></td>
+            <td><code>{String(pl.autolink)}</code></td>
+            <td><code>{pl.export}</code></td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  ) : (
+    <p style="color:var(--mw-muted);">ページラベルは定義されていません。</p>
+  )}
+
+  <h2>3. 節ラベル（<code>section</code>）</h2>
+  {labelsConfig.section?.length > 0 ? (
+    <table class="wikitable">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>見出し横の表示見本</th>
+          <th>一致語（match）</th>
+          <th>tone</th>
+          <th>autolink</th>
+          <th>export</th>
+        </tr>
+      </thead>
+      <tbody>
+        {labelsConfig.section.map((sl) => (
+          <tr>
+            <td><code>{sl.id}</code></td>
+            <td>
+              {sl.tone === 'hidden' ? (
+                <span style="color:var(--mw-muted);">（非表示: {sl.text}）</span>
+              ) : (
+                <span class={`mw-label mw-section-label mw-tone-${sl.tone}`} style="margin-left:0;">{sl.text}</span>
+              )}
+            </td>
+            <td>{sl.match.join('、')}</td>
+            <td><code>{sl.tone}</code></td>
+            <td><code>{String(sl.autolink)}</code></td>
+            <td><code>{sl.export}</code></td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  ) : (
+    <p style="color:var(--mw-muted);">節ラベルは定義されていません。</p>
+  )}
+
+  <h2>4. 文中ラベル（<code>inline</code>）</h2>
+  {labelsConfig.inline?.length > 0 ? (
+    <table class="wikitable">
+      <thead>
+        <tr>
+          <th>記述例</th>
+          <th>表示見本</th>
+          <th>tone</th>
+          <th>list（一覧集計）</th>
+        </tr>
+      </thead>
+      <tbody>
+        {labelsConfig.inline.map((il) => (
+          <tr>
+            <td><code>[{il.keyword}]</code> / <code>[{il.keyword}: 詳細]</code></td>
+            <td>
+              {il.tone === 'hidden' ? (
+                <span style="color:var(--mw-muted);">（非表示）</span>
+              ) : (
+                <span>本文<sup class={`mw-inline-label mw-tone-${il.tone}`}>[{il.text}]</sup></span>
+              )}
+            </td>
+            <td><code>{il.tone}</code></td>
+            <td><code>{String(il.list)}</code></td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  ) : (
+    <p style="color:var(--mw-muted);">文中ラベルは定義されていません。</p>
+  )}
+</BaseLayout>

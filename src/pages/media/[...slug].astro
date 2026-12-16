@@ -1,16 +1,13 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import db from '../../generated/db.json';
-import { siteConfig } from '../../../site.config.mjs';
-import { getNormalizedSiteConfig } from '../../../scripts/site-paths.mjs';
 
 export function getStaticPaths() {
-  const config = getNormalizedSiteConfig(siteConfig);
-  if (!config.pages.media) return [];
+  if (!db.config.pages.media) return [];
   return [{ params: { slug: undefined } }];
 }
 
-const config = getNormalizedSiteConfig(siteConfig);
+const config = db.config;
 const base = db.base_prefix || '';
 const mediaList = Array.isArray(db.media) ? db.media : [];
 const repoUrl = config.repositoryUrl;

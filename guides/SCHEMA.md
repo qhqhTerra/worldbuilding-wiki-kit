@@ -24,7 +24,8 @@ canonical_html_policy: scripts/html-sanitizer.mjs
 | `aliases` | — | string[] | 作中別名・略称（`link_mode: auto` 時は自動リンク対象。他エンティティと重複した場合は曖昧語として自動リンク保留＋警告） |
 | `deprecated_aliases` | — | string[] | 旧称・誤記・禁止語（`/db/` 検索逆引きのみ対象。**自動リンクには使わない**）。**※この欄は公開 HTML の検索属性に含まれます。公開してはならない抹消語や個人情報はここに入れず、公開データ自体から除外してください** |
 | `link_mode` | — | string | `auto`（既定・自動リンク可） / `explicit_only`（`[[...]]` 明示時のみ） / `disabled` |
-| `canon_level` | — | string | `canonical`（正史） / `provisional`（検討中・仮採用） / `idea`（アイディア） / `deprecated`（廃止）。`idea`・`deprecated` は自動リンクから除外。**※出力JSONの `layers.*.canonical` は「編集者が正式な管理対象として採用した本文・追記と、再生成可能な補助資料の区別（管理上の正本性）」であり、`canon_level`（作中の正史採用段階＝正史性）や実際の執筆者・AI補助の有無とは別軸です**（未指定時は `status === '正史確定'` なら `canonical`、それ以外は `provisional`） |
+| `labels` | — | string \| string[] | 任意：`data/labels.yaml` の `page` に定義したページラベル ID の配列（複数指定可。例：`[canonical]`, `[provisional, draft]`）。未定義 ID は `muted` トーンで生 ID 表示＋警告 |
+| `canon_level` | — | string | 後方互換エイリアス：`labels` 未指定時に単一ページラベル ID としてそのまま解釈されます（旧版の `status === '正史確定'` による自動推測は廃止されました）。**※出力JSONの `layers.*.canonical` は「編集者が正式な管理対象として採用した本文・追記と、再生成可能な補助資料の区別（管理上の正本性）」であり、作中の正史区分や執筆者・AI補助の有無とは別軸です** |
 | `status` | — | string | 画面表示用の状態ラベル（例：`正史確定`, `検討中`, `移行確認待ち`） |
 | `activity_status` | — | string | 任意の稼働状態ラベル（例：`現役`, `低活動`, `休止`） |
 | `categories` | — | string[] | `data/categories.md` に定義されたカテゴリIDの配列 |
@@ -43,6 +44,11 @@ canonical_html_policy: scripts/html-sanitizer.mjs
 | `addenda` | — | array | 誰の何日の追記配列：`[{ id, date, author, kind, source, text, recorded_by, verified_by }]` |
 | `provenance` | — | object | 典拠メタ：`{ source_platform, source_scope, source_channel, source_channel_url, derived_from, upstream_origin }` |
 | `ideas` / `deprecated_notes` | — | array | 任意：本文とは別に折りたたみ枠へ保管したい未確定メモ・旧設定 `[{ title, text, source }]` |
+
+### YAML の型変換（日付・数字コードのクォート推奨）
+
+- YAML ではクォート無しの日付（`date: 2026-12-17`）が `Date` オブジェクト、先頭ゼロ付き数字（`code: 0117`）や数値 ID（`id: 2026`）が数値として解釈されます。
+- ビルド時には日付をタイムゾーン非依存の `YYYY-MM-DD` 文字列へ自動正規化し、`id` / `code` / `name` / `aliases` の非文字列値も文字列へ安全変換（＋1行 `[WARN]`）しますが、意図しない桁落ち等を防ぐため **`"2026-12-17"` や `"0117"` のように引用符で囲んで書くことを推奨**します。
 
 ### `edit_history` 底の外部Wiki引用エントリ（`kind: "import"`）
 
@@ -86,10 +92,10 @@ license: CC-BY-SA-4.0
 ---
 標準Markdown本文。`##` / `###` から目次・見出し文字列アンカーを自動生成。
 - 脚注：`[^1]` と末尾 `[^1]: 出典テキスト`
-- 要確認タグ：`[要検討: 詳細]` または `` `[要検討: 詳細]` ``（または `[未判定]`）
+- 文中ラベル：`data/labels.yaml` の `inline` 定義に一致する `[キーワード]` または `[キーワード: 補足]`（例：`[要検討: 詳細]`）。**コードブロック（` ``` `）・インラインコード（`` `...` ``）・Markdown リンク `[text](url)`・脚注 `[^1]`・内部リンク `[[...]]` の内部は変換されません**
 - 明示内部リンク：`[[対象]]` / `[[対象|表示名]]`（同名衝突時は `[[entity_id]]` で確定）
 - インターウィキ：`[[wp:共和制]]` / `[[example_mw:ページ名|表示名]]`
-- 「旧設定 / 撤回 / 未確定 / 検討中 / アイディア / 没案」を含む見出し配下は自動リンク・逆リンクから自動除外
+- 節ラベル：`data/labels.yaml` の `section` 定義に一致する見出し配下は、定義の `autolink: false` や `export: separate / exclude` に従って自動リンク抑止や LLM 書き出し分離が行われます
 ```
 
 ---
@@ -199,7 +205,70 @@ assignments:
 
 ---
 
-## 6. その他のマスタファイルと表示設定
+## 6. ラベル・文言・固定語彙・種別別 Infobox・LLM バンドル
+
+> 画面箇所からの逆引きは [`guides/CUSTOMIZE.md`](./CUSTOMIZE.md)、記述ひな型は [`guides/LABELS_AND_MESSAGES_CARD.md`](./LABELS_AND_MESSAGES_CARD.md) を参照してください。
+
+### 6.1 ラベル定義：`data/labels.yaml`（任意）
+
+キット本体のコードには「正史」「要検討」「旧設定」等の語彙を一切ハードコードしていません。`data/labels.yaml` を置かない場合、ラベル表示・見出し除外・文中ラベル変換はすべて無効となり、警告も出ません。
+
+- **`page`**: `{ caption: "区分", values: { <id>: { text, tone, link, autolink (既定 true), export (main | separate | exclude) } } }`
+- **`section.<id>`**: `{ match: [...], text, tone, link, autolink (既定 true), export (main | separate | exclude) }`
+- **`inline.<キーワード>`**: `{ text (省略時はキーワード), tone, link, list (既定 false) }`（`list: true` のものが `/open-issues/` へ集計）
+- **`tone` の 6 段階**: `hidden` / `muted` / `default` / `notice` / `warning` / `strong`（HTML タグは不可・自動エスケープ）
+- 定義済みラベルおよび 6 段階トーンの見本は `/labels/`（`pages.labels` で切替可）で確認できます。
+
+### 6.2 UI 文言上書き：`data/messages.yaml`（任意）
+
+未配置・未記載のキーは日本語の既定値が使われます。文字列または `{ text, tone }` 形式で上書きできます。
+
+- 主なキー（Stage 1）：`header.notice.test` / `header.notice.public` / `article.banner.factsheet` / `article.banner.none` / `article.infobox.reviewed_label`（既定：`確認メモ（自己申告）`） / `article.non_canon_notes.heading` / `article.non_canon_notes.ideas_summary` / `article.non_canon_notes.deprecated_summary` / `open_issues.title` / `open_issues.subtitle` / `open_issues.notice` / `open_issues.nav_label` / `llms.priority_note` / `llms.canonical_note`
+
+### 6.3 固定語彙チェック：`data/vocabularies.yaml`（任意）
+
+配置されている場合のみ、各エンティティ `meta.yaml` の指定フィールド（例：`type`, `region`, `era`, `activity_status`）が許可リストに含まれるか検査し、未登録値があれば `[WARN]` を出します（未配置時はチェックなし）。
+
+```yaml
+type: [country, continent, landform, sea, person, event, organization]
+region: [北部大陸, 中央海域, 南方大陸]
+```
+
+### 6.4 種別別 Infobox 定義：`data/infobox.yaml`（任意）
+
+`default` と `types.<type>` ごとに Infobox の表示項目・順序・数値フォーマット・単位・空欄非表示を定義できます（未配置時は標準国家向けレイアウトにフォールバック。`meta.yaml` 側の `extra_infobox` も併用可能）。
+
+```yaml
+default:
+  - { key: region, label: 地域 }
+  - { key: era, label: 時代 }
+types:
+  country:
+    - { key: region, label: 地域 }
+    - { key: government, label: 政体 }
+    - { key: capital, label: 首都 }
+    - { key: population, label: 人口, format: number, unit: 人 }
+    - { key: area_km2, label: 面積, format: number, unit: " km²" }
+    - { key: density_per_km2, label: 人口密度, unit: " 人/km²", hide_when_empty: true }
+```
+
+### 6.5 LLM / NotebookLM 向けまとめ Markdown（`public/bundles/`）
+
+ビルド時（または単独コマンド `npm run export:bundles`）に、`data/labels.yaml` の `export` スイッチ（`main` / `separate` / `exclude`）に従って以下を自動生成します。
+
+- `public/bundles/all-main.md`: `export: main` のエンティティ（`separate` / `exclude` 節を除去済み）
+- `public/bundles/all-separate.md`: `export: separate` のエンティティおよび記事内から分離された `separate` 節
+- `public/bundles/by-region/<slug>.md` / `public/bundles/by-type/<slug>.md`: 地域別・種別別のまとめ Markdown
+- `public/bundles/index.json`: 生成ファイル一覧マニフェスト
+
+### 6.6 環境変数によるパス上書き（`WBK_DATA_DIR` / `WBK_SITE_CONFIG`）
+
+- `WBK_DATA_DIR`: 読み込む `data/` ディレクトリのパスを差し替え（既定：`./data`）
+- `WBK_SITE_CONFIG`: 読み込む `site.config.mjs` のパスを差し替え（既定：`./site.config.mjs`）
+
+---
+
+## 7. その他のマスタファイルと表示設定
 
 - **`data/categories.md`**: 2スペースインデント箇条書きで階層定義。`- 表示名 [id: cat_id]`、代表記事付きは `[id: cat_id, main: entity_id]`、複数親DAG参照は `- @cat_id`。
 - **`data/stubs.yaml`**: `stubs: [{ id, name, aliases, note }]`。本文中の該当語が `/stubs/#<id>` への赤リンクになります（`pages.stubs: false` 時はリンクなしの赤字表示）。
@@ -221,9 +290,9 @@ assignments:
 - **`site.config.mjs`**:
   - `siteUrl` / `basePath`: 独自ドメイン・サブパス公開時の明示上書き（未指定時は自動算出）
   - `repositoryBranch`: GitHub 変更履歴リンクの対象ブランチ（既定 `'main'`）
-  - `pages`: `{ database, categories, stubs, media, openIssues, recent, rss }` の生成オン／オフ切替（`openIssues` は既定 `false`）
+  - `pages`: `{ database, categories, stubs, media, labels, openIssues, recent, rss }` の生成オン／オフ切替（`openIssues` は既定 `false`、`labels` は既定 `true`）
   - `homepage`: `{ showStatistics, statistics }`（トップページの統計表示）
-  - `database`: `{ defaultSort, filters }`（`/db/` の初期ソート・フィルタ構成）
+  - `database`: `{ defaultSort, filters }`（`/db/` の初期ソート・フィルタ構成。ラベル絞り込みは `page_label`、`canon_level` もエイリアスとして利用可）
   - `article`: `{ backlinkMode, showEmptyFields }`（逆リンク表示方式・Infobox 空欄表示）
   - `recentChanges`: `{ defaultLimit, maxItems }`（`/recent/` の初期表示件数・最大収録件数）
   - `media`: `{ allowWikimediaCommons }`（Wikimedia Commons `commons:` 展開の許可・既定 `false`）

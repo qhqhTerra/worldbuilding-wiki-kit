@@ -1,7 +1,6 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import db from '../../generated/db.json';
-import { siteConfig } from '../../../site.config.mjs';
 
 export function getStaticPaths() {
   return db.authors
@@ -10,8 +9,10 @@ export function getStaticPaths() {
 }
 
 const { author } = Astro.props;
+const config = db.config;
+const messages = db.messages || {};
 const base = db.base_prefix || '';
-const nsLabel = author.namespace_label || siteConfig.labels?.authorNamespace || '参加者';
+const nsLabel = author.namespace_label || messages['namespace.author']?.text || config.labels.authorNamespace;
 ---
 <BaseLayout title={`${nsLabel}:${author.display_name}`} activeTab="article">
   <h1>{nsLabel}:{author.display_name}</h1>

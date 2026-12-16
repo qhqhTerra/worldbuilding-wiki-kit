@@ -1,9 +1,12 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'astro/config';
 import sitemap from '@astrojs/sitemap';
-import { siteConfig } from './site.config.mjs';
-import { getNormalizedSiteConfig, resolveSitePaths } from './scripts/site-paths.mjs';
+import { getNormalizedSiteConfig, loadSiteConfig, resolveSitePaths } from './scripts/site-paths.mjs';
 
-const config = getNormalizedSiteConfig(siteConfig);
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
+const rawConfig = await loadSiteConfig(ROOT);
+const config = getNormalizedSiteConfig(rawConfig);
 const { siteOrigin, astroBase } = resolveSitePaths(config);
 
 export default defineConfig({

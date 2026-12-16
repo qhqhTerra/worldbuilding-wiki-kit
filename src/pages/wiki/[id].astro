@@ -1,15 +1,15 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import db from '../../generated/db.json';
-import { siteConfig } from '../../../site.config.mjs';
-import { getNormalizedSiteConfig } from '../../../scripts/site-paths.mjs';
 
 export function getStaticPaths() {
   return db.entities.map((e) => ({ params: { id: e.id }, props: { entity: e } }));
 }
 
 const { entity } = Astro.props;
-const config = getNormalizedSiteConfig(siteConfig);
+const config = db.config;
+const messages = db.messages || {};
+const labelsConfig = db.labels_config || { page: { caption: '', values: [] }, section: [], inline: [] };
 const base = db.base_prefix || '';
 
 // Build author lookup across id / display_name / match_keys
@@ -45,8 +45,13 @@ const mediaMap = new Map((db.media || []).map((m) => [m.id, m]));
 const usedMediaItems = (entity.used_media_ids || []).map((mid) => mediaMap.get(mid)).filter(Boolean);
 const infoboxImages = Array.isArray(entity.infobox_images_resolved) ? entity.infobox_images_resolved : [];
 const pageMarks = Array.isArray(entity.resolved_marks) ? entity.resolved_marks : [];
+const pageLabels = (Array.isArray(entity.resolved_labels) ? entity.resolved_labels : []).filter(
+  (l) => l.tone !== 'hidden'
+);
+const pageLabelCaption = labelsConfig.page?.caption || '';
 
 const showEmptyFields = Boolean(config.article.showEmptyFields);
+const infoboxRows = Array.isArray(entity.infobox_rows) ? entity.infobox_rows : [];
 const backlinkMode = config.article.backlinkMode || 'separate';
 const bodyBacklinks = Array.isArray(entity.body_backlinks) ? entity.body_backlinks : entity.backlinks || [];
 const bodyBacklinkIds = new Set(bodyBacklinks.map((b) => b.id));
@@ -54,6 +59,14 @@ const addendaMentionsOnly = (Array.isArray(entity.addenda_mentions) ? entity.add
   (m) => !bodyBacklinkIds.has(m.id)
 );
 const combinedBacklinks = Array.isArray(entity.backlinks) ? entity.backlinks : [];
+
+const factsheetBanner = messages['article.banner.factsheet'];
+const noneBanner = messages['article.banner.none'];
+const nonCanonHeading = messages['article.non_canon_notes.heading']?.text || 'データベース保管メモ';
+const ideasSummary = messages['article.non_canon_notes.ideas_summary']?.text || '未確定の提案・検討中メモ';
+const deprecatedSummary = messages['article.non_canon_notes.deprecated_summary']?.text || '変更・撤回された旧設定';
+const reviewedFieldLabel = messages['article.infobox.reviewed_label']?.text || '確認メモ（自己申告）';
+const categoryNsLabel = messages['namespace.category']?.text || config.labels.categoryNamespace;
 
 function formatInfoboxValue(val) {
   if (val === null || val === undefined || val === '') return '未設定';
@@ -108,7 +121,7 @@ const repoHistoryUrl = config.repositoryUrl
       {entity.name}
     </h1>
     {pageMarks.length > 0 && (
-      <div class="mw-indicators" aria-label="ページマーク">
+      <div class="mw-indicators" aria-label="ページマーク" data-slot="article-page-marks">
         {pageMarks.map((m) => (
           <a
             class={`mw-indicator${m.status === 'outdated' ? ' mw-indicator-outdated' : ''}`}
@@ -123,10 +136,31 @@ const repoHistoryUrl = config.repositoryUrl
       </div>
     )}
   </div>
-  <p class="mw-site-sub">
+
+  <p class="mw-site-sub" data-slot="article-page-labels">
     {config.siteName} より
     ｜ {bodyKindLabel}
-    ｜ 正史区分: {entity.status || entity.canon_level}
+    {pageLabels.length > 0 && (
+      <>
+        {' '}｜ {pageLabelCaption && <>{pageLabelCaption}: </>}
+        {pageLabels.map((lbl, idx) => (
+          <>
+            {idx > 0 && ' '}
+            {lbl.link_href ? (
+              <a
+                class={`mw-label mw-tone-${lbl.tone}`}
+                href={lbl.link_href}
+                rel={lbl.link_external ? 'noopener noreferrer' : undefined}
+              >
+                {lbl.text}
+              </a>
+            ) : (
+              <span class={`mw-label mw-tone-${lbl.tone}`}>{lbl.text}</span>
+            )}
+          </>
+        ))}
+      </>
+    )}
     {entity.activity_status && <> ｜ 稼働: {entity.activity_status}</>}
     {entity.last_major_edit && <> ｜ 最終主要編集日: {entity.last_major_edit}</>}
     {primary && (
@@ -140,8 +174,8 @@ const repoHistoryUrl = config.repositoryUrl
     )}
   </p>
 
-  {/* Right-aligned MediaWiki Infobox */}
-  <table class="infobox" aria-label="基本データ">
+  {/* Right-aligned MediaWiki Infobox (configured via data/infobox.yaml) */}
+  <table class="infobox" aria-label="基本データ" data-slot="article-infobox">
     <thead>
       <tr>
         <th colspan="2" class="infobox-title">{entity.name}</th>
@@ -198,48 +232,28 @@ const repoHistoryUrl = config.repositoryUrl
       {(entity.aliases?.length > 0 || showEmptyFields) && (
         <tr><th>別名・略称</th><td>{entity.aliases?.length > 0 ? entity.aliases.join('、') : '未設定'}</td></tr>
       )}
-      {(entity.region || showEmptyFields) && (
-        <tr><th>地域</th><td>{entity.region || '未設定'}</td></tr>
-      )}
-      {(entity.era || showEmptyFields) && (
-        <tr><th>時代</th><td>{entity.era || '未設定'}</td></tr>
-      )}
-      {(entity.government || showEmptyFields) && (
-        <tr><th>政体</th><td>{entity.government || '未設定'}</td></tr>
-      )}
-      {(entity.capital || showEmptyFields) && (
-        <tr><th>首都</th><td>{entity.capital || '未設定'}</td></tr>
-      )}
-      {(typeof entity.population === 'number' || showEmptyFields) && (
-        <tr><th>人口</th><td>{typeof entity.population === 'number' ? `${entity.population.toLocaleString('ja-JP')}人` : '未設定'}</td></tr>
-      )}
-      {(typeof entity.area_km2 === 'number' || showEmptyFields) && (
-        <tr><th>面積</th><td>{typeof entity.area_km2 === 'number' ? `${entity.area_km2.toLocaleString('ja-JP')} km²` : '未設定'}</td></tr>
-      )}
-      {entity.density_per_km2 && (
-        <tr><th>人口密度</th><td>{entity.density_per_km2} 人/km²</td></tr>
-      )}
+      {infoboxRows.map((row) => {
+        if (row.is_empty && (!showEmptyFields || row.hide_when_empty)) return null;
+        return <tr><th>{row.label}</th><td>{row.is_empty ? '未設定' : row.formatted}</td></tr>;
+      })}
       {extraInfobox.map(([k, v]) => {
         const isEmpty = v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0);
         if (isEmpty && !showEmptyFields) return null;
         return <tr><th>{k}</th><td>{formatInfoboxValue(v)}</td></tr>;
       })}
-      {(entity.activity_status || showEmptyFields) && (
-        <tr><th>稼働状態</th><td>{entity.activity_status || '未設定'}</td></tr>
-      )}
       {(entity.reviewed_by || showEmptyFields) && (
-        <tr>
-          <th>審査証跡</th>
-          <td>{entity.reviewed_by ? `${entity.reviewed_by} (${entity.reviewed_at || ''})` : '未審査'}</td>
+        <tr data-slot="article-infobox-reviewed">
+          <th>{reviewedFieldLabel}</th>
+          <td>{entity.reviewed_by ? `${entity.reviewed_by} (${entity.reviewed_at || ''})` : '未記載'}</td>
         </tr>
       )}
     </tbody>
   </table>
 
-  {/* Notice for DB-only or factsheet stage */}
-  {entity.body_kind === 'factsheet' && (
-    <div class="ambox">
-      このページは<strong>データベース整理シート</strong>（未記事化・箇条書き等の整理段階）です。百科事典形式のWiki記事へ書き起こす前の情報として公開しています。「旧設定」「未確定メモ」節は正史ではなく、自動リンク対象からも除外されています。
+  {/* Notice banner for factsheet stage */}
+  {entity.body_kind === 'factsheet' && factsheetBanner && factsheetBanner.tone !== 'hidden' && factsheetBanner.text && (
+    <div class={`ambox mw-tone-${factsheetBanner.tone || 'default'}`} data-slot="article-banner-factsheet">
+      {factsheetBanner.text}
     </div>
   )}
 
@@ -273,9 +287,11 @@ const repoHistoryUrl = config.repositoryUrl
   {entity.has_article ? (
     <article data-layer="human-body" data-body-kind={entity.body_kind} data-canonical="true" set:html={entity.body_html} />
   ) : (
-    <div class="ambox ambox-warn" data-layer="human-body" data-canonical="true">
-      この項目は現在<strong>データベース登録のみ（未記事化）</strong>です。右の基本データ、および下部の追加情報・他記事からの言及を参照してください。
-    </div>
+    noneBanner && noneBanner.tone !== 'hidden' && noneBanner.text && (
+      <div class={`ambox mw-tone-${noneBanner.tone || 'warning'}`} data-layer="human-body" data-canonical="true" data-slot="article-banner-none">
+        {noneBanner.text}
+      </div>
+    )
   )}
 
   {entity.sub_articles?.length > 0 && (
@@ -375,11 +391,11 @@ const repoHistoryUrl = config.repositoryUrl
 
   {/* Separated Non-Canon DB Drawers (optional if stored in meta.yaml) */}
   {(entity.ideas?.length > 0 || entity.deprecated_notes?.length > 0) && (
-    <section class="mw-clearfix" data-layer="non-canon-db" data-canonical="false">
-      <h2>データベース保管メモ（未確定アイディア・旧設定）</h2>
+    <section class="mw-clearfix" data-layer="non-canon-db" data-canonical="false" data-slot="article-non-canon-notes">
+      <h2>{nonCanonHeading}</h2>
       {entity.ideas?.length > 0 && (
         <details class="mw-db-drawer">
-          <summary>未確定の提案・検討中メモ（{entity.ideas.length}件）</summary>
+          <summary>{ideasSummary}（{entity.ideas.length}件）</summary>
           <ul style="margin-top:0.5rem;">
             {entity.ideas.map((item) => (
               <li>
@@ -393,7 +409,7 @@ const repoHistoryUrl = config.repositoryUrl
       )}
       {entity.deprecated_notes?.length > 0 && (
         <details class="mw-db-drawer">
-          <summary>変更・撤回された旧設定（{entity.deprecated_notes.length}件）</summary>
+          <summary>{deprecatedSummary}（{entity.deprecated_notes.length}件）</summary>
           <ul style="margin-top:0.5rem;">
             {entity.deprecated_notes.map((item) => (
               <li>
@@ -459,9 +475,9 @@ const repoHistoryUrl = config.repositoryUrl
   {/* MediaWiki-style Category bar at page bottom */}
   <div class="catlinks" aria-label="カテゴリ">
     {config.pages.categories ? (
-      <a href={`${base}/categories/`}>{config.labels.categoryNamespace}</a>
+      <a href={`${base}/categories/`}>{categoryNsLabel}</a>
     ) : (
-      <span>{config.labels.categoryNamespace}</span>
+      <span>{categoryNsLabel}</span>
     )}:
     {entityCategories.length > 0 ? (
       <ul>

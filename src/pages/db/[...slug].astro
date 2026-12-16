@@ -1,16 +1,14 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import db from '../../generated/db.json';
-import { siteConfig } from '../../../site.config.mjs';
-import { getNormalizedSiteConfig } from '../../../scripts/site-paths.mjs';
 
 export function getStaticPaths() {
-  const config = getNormalizedSiteConfig(siteConfig);
-  if (!config.pages.database) return [];
+  if (!db.config.pages.database) return [];
   return [{ params: { slug: undefined } }];
 }
 
-const config = getNormalizedSiteConfig(siteConfig);
+const config = db.config;
+const labelsConfig = db.labels_config || { page: { caption: '区分', values: [] } };
 const base = db.base_prefix || '';
 const regions = [...new Set(db.entities.map((e) => e.region).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ja'));
 const eras = [...new Set(db.entities.map((e) => e.era).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ja'));
@@ -18,14 +16,19 @@ const types = [...new Set(db.entities.map((e) => e.type).filter(Boolean))].sort(
 const activityStatuses = [...new Set(db.entities.map((e) => e.activity_status).filter(Boolean))].sort((a, b) =>
   a.localeCompare(b, 'ja')
 );
-const canonLevels = [...new Set(db.entities.map((e) => e.canon_level).filter(Boolean))];
 
-const canonLabelMap = {
-  canonical: 'canonical（正史）',
-  provisional: 'provisional（仮採用・検討中）',
-  idea: 'idea（アイディア）',
-  deprecated: 'deprecated（廃止）',
-};
+// Build page label filter options from labels_config + any labels present on entities
+const pageLabelOptionMap = new Map();
+for (const def of labelsConfig.page?.values || []) {
+  pageLabelOptionMap.set(def.id, def.text);
+}
+for (const e of db.entities) {
+  for (const l of e.resolved_labels || []) {
+    if (!pageLabelOptionMap.has(l.id)) pageLabelOptionMap.set(l.id, l.text);
+  }
+}
+const pageLabelOptions = Array.from(pageLabelOptionMap.entries()).map(([id, text]) => ({ id, text }));
+const pageLabelCaption = labelsConfig.page?.caption || '区分';
 
 const activeFilters = config.database.filters;
 const defaultSort = config.database.defaultSort || 'article_priority';
@@ -101,11 +104,11 @@ function formatHighlights(e) {
           </select>
         );
       }
-      if (fkey === 'canon_level' && canonLevels.length > 0) {
+      if ((fkey === 'page_label' || fkey === 'canon_level') && pageLabelOptions.length > 0) {
         return (
-          <select id="filter-canon" data-param="canon_level">
-            <option value="">正史区分：すべて</option>
-            {canonLevels.map((cl) => <option value={cl}>{canonLabelMap[cl] || cl}</option>)}
+          <select id="filter-page-label" data-param="page_label">
+            <option value="">{pageLabelCaption}：すべて</option>
+            {pageLabelOptions.map((opt) => <option value={opt.id}>{opt.text}</option>)}
           </select>
         );
       }
@@ -133,7 +136,7 @@ function formatHighlights(e) {
         <th>層・状態</th>
         <th>地域 / 時代</th>
         <th>主な属性</th>
-        <th>状態・区分</th>
+        <th>{pageLabelCaption}</th>
       </tr>
     </thead>
     <tbody id="db-rows">
@@ -142,6 +145,9 @@ function formatHighlights(e) {
         const extraText = e.extra_infobox && typeof e.extra_infobox === 'object'
           ? Object.entries(e.extra_infobox).flat().join(' ')
           : '';
+        const visibleLabels = (e.resolved_labels || []).filter((l) => l.tone !== 'hidden');
+        const labelIds = (e.resolved_labels || []).map((l) => l.id);
+        const labelTexts = (e.resolved_labels || []).map((l) => l.text);
         const searchIndex = [
           e.code || '',
           e.name,
@@ -151,8 +157,8 @@ function formatHighlights(e) {
           e.region || '',
           e.era || '',
           e.activity_status || '',
-          e.canon_level || '',
-          e.status || '',
+          ...labelIds,
+          ...labelTexts,
           e.capital || '',
           e.government || '',
           extraText,
@@ -174,7 +180,7 @@ function formatHighlights(e) {
             data-region={e.region || ''}
             data-era={e.era || ''}
             data-activity={e.activity_status || ''}
-            data-canon={e.canon_level || ''}
+            data-labels={labelIds.join(',')}
             data-name={e.name}
           >
             <td>
@@ -191,7 +197,15 @@ function formatHighlights(e) {
             <td>{e.region || '—'} / {e.era || '—'}</td>
             <td style="font-size:0.84rem;">{formatHighlights(e)}</td>
             <td>
-              {e.status || e.canon_level}
+              {visibleLabels.length > 0 ? (
+                <div style="display:flex; flex-wrap:wrap; gap:0.2rem;">
+                  {visibleLabels.map((lbl) => (
+                    <span class={`mw-label mw-tone-${lbl.tone}`}>{lbl.text}</span>
+                  ))}
+                </div>
+              ) : (
+                <span style="color:var(--mw-muted);">—</span>
+              )}
               {e.activity_status && <div style="font-size:0.78rem; color:var(--mw-muted);">稼働: {e.activity_status}</div>}
             </td>
           </tr>
@@ -208,7 +222,7 @@ function formatHighlights(e) {
     const rg = document.getElementById('filter-region');
     const er = document.getElementById('filter-era');
     const ac = document.getElementById('filter-activity');
-    const cn = document.getElementById('filter-canon');
+    const pl = document.getElementById('filter-page-label');
     const sb = document.getElementById('sort-by');
     const resetBtn = document.getElementById('db-reset');
     const countEl = document.getElementById('db-count');
@@ -223,7 +237,7 @@ function formatHighlights(e) {
       { el: rg, param: 'region', dataKey: 'region' },
       { el: er, param: 'era', dataKey: 'era' },
       { el: ac, param: 'activity_status', dataKey: 'activity' },
-      { el: cn, param: 'canon_level', dataKey: 'canon' },
+      { el: pl, param: 'page_label', aliases: ['canon_level'], multiKey: 'labels' },
     ];
 
     function setSelectIfValid(sel, value) {
@@ -238,7 +252,16 @@ function formatHighlights(e) {
       if (q && qParam !== null) q.value = qParam;
 
       for (const def of selectDefs) {
-        const val = params.get(def.param);
+        let val = params.get(def.param);
+        if (val === null && Array.isArray(def.aliases)) {
+          for (const a of def.aliases) {
+            const av = params.get(a);
+            if (av !== null) {
+              val = av;
+              break;
+            }
+          }
+        }
         if (val !== null) setSelectIfValid(def.el, val);
       }
 
@@ -287,7 +310,14 @@ function formatHighlights(e) {
         const okKw = !kw || (tr.dataset.search || '').includes(kw);
         let okFilters = true;
         for (const def of selectDefs) {
-          if (def.el && def.el.value && tr.dataset[def.dataKey] !== def.el.value) {
+          if (!def.el || !def.el.value) continue;
+          if (def.multiKey) {
+            const list = (tr.dataset[def.multiKey] || '').split(',').filter(Boolean);
+            if (!list.includes(def.el.value)) {
+              okFilters = false;
+              break;
+            }
+          } else if (tr.dataset[def.dataKey] !== def.el.value) {
             okFilters = false;
             break;
           }
