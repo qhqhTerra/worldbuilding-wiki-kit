@@ -609,8 +609,8 @@ function applyAutoLinks(htmlStr, selfId, autoTerms, preLinkedIds, basePrefix, st
 function buildDefaultNavigation(config, basePrefix, messages) {
   const repoUrl = config.repositoryUrl;
   const branch = config.repositoryBranch;
-  const stubNs = messages?.['namespace.stub']?.text || config.labels.stubNamespace;
-  const openIssuesLabel = messages?.['open_issues.title']?.text || '要検討事項一覧';
+  const stubNs = messages['namespace.stub'].text;
+  const openIssuesLabel = messages['open_issues.title'].text;
   const navItems = [{ label: 'メインページ', href: `${basePrefix}/`, external: false }];
 
   if (config.pages.database) {
@@ -831,14 +831,22 @@ function normalizeSortDate(rawDate) {
   return s;
 }
 
-function writeGitHubStepSummary({ summaryPath, entities, warnings, openIssues }) {
+function writeGitHubStepSummary({ summaryPath, entities, warnings, openIssues, labelsConfig }) {
   if (!summaryPath) return;
+  const listedKeywords = (labelsConfig?.inline || [])
+    .filter((r) => r.list)
+    .map((r) => `\`[${r.keyword}]\``);
+  const inlineLabelHeading =
+    listedKeywords.length > 0
+      ? `Listed inline labels (${listedKeywords.join(' / ')})`
+      : 'Listed inline labels';
+
   const lines = [
     '## Worldbuilding Wiki Kit — Build Summary',
     '',
     `- **Entities**: ${entities.length} (Articles: ${entities.filter((e) => e.body_kind === 'article').length}, Factsheets: ${entities.filter((e) => e.body_kind === 'factsheet').length}, DB-only: ${entities.filter((e) => e.body_kind === 'none').length})`,
     `- **Warnings**: ${warnings.length}`,
-    `- **Open issues (\`[要検討]\` / \`[未判定]\`)**: ${openIssues.length}`,
+    `- **${inlineLabelHeading}**: ${openIssues.length}`,
     '',
   ];
   if (warnings.length > 0) {
@@ -847,7 +855,7 @@ function writeGitHubStepSummary({ summaryPath, entities, warnings, openIssues })
     lines.push('');
   }
   if (openIssues.length > 0) {
-    lines.push('### Open Issues (`[要検討]` / `[未判定]`)', '', '| Entity | Kind | Detail |', '| :--- | :--- | :--- |');
+    lines.push(`### ${inlineLabelHeading}`, '', '| Entity | Kind | Detail |', '| :--- | :--- | :--- |');
     for (const oi of openIssues.slice(0, 100)) {
       lines.push(`| ${oi.entity_name} (\`${oi.entity_id}\`) | ${oi.kind} | ${String(oi.detail).replace(/\|/g, '\\|')} |`);
     }
@@ -2047,6 +2055,7 @@ async function main() {
     entities,
     warnings,
     openIssues,
+    labelsConfig,
   });
 
   const activeProfileCount = authorProfiles.filter((a) => a.has_profile_page).length;

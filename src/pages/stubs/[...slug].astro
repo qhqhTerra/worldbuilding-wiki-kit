@@ -10,7 +10,7 @@ export function getStaticPaths() {
 const config = db.config;
 const messages = db.messages || {};
 const base = db.base_prefix || '';
-const stubLabel = messages['namespace.stub']?.text || config.labels.stubNamespace;
+const stubLabel = messages['namespace.stub'].text;
 ---
 <BaseLayout title={`${stubLabel}（赤リンク）一覧`} activeTab="stubs">
   <h1>{stubLabel}（赤リンク）一覧</h1>

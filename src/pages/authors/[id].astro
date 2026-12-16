@@ -12,7 +12,7 @@ const { author } = Astro.props;
 const config = db.config;
 const messages = db.messages || {};
 const base = db.base_prefix || '';
-const nsLabel = author.namespace_label || messages['namespace.author']?.text || config.labels.authorNamespace;
+const nsLabel = author.namespace_label || messages['namespace.author'].text;
 ---
 <BaseLayout title={`${nsLabel}:${author.display_name}`} activeTab="article">
   <h1>{nsLabel}:{author.display_name}</h1>

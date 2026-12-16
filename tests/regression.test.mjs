@@ -503,10 +503,10 @@ test('5. Custom navigation.yaml, siteUrl/basePath override, backlink separation,
     // Recent changes includes is_new: true for kind: create
     assert.ok(db.recent_changes.some((rc) => rc.entity_id === 'alphania' && rc.is_new === true));
 
-    // GITHUB_STEP_SUMMARY written with warnings & open issues
+    // GITHUB_STEP_SUMMARY written with warnings & listed inline labels
     const summaryText = fs.readFileSync(summaryFile, 'utf-8');
     assert.match(summaryText, /Worldbuilding Wiki Kit/);
-    assert.match(summaryText, /Open Issues/);
+    assert.match(summaryText, /Listed inline labels/);
 
     // Run real Astro static build to verify page generation/suppression & @astrojs/sitemap
     const astroBin = path.join(dir, 'node_modules/astro/astro.js');
@@ -1031,18 +1031,28 @@ categories: [nations]
     const openIssuesHtml = fs.readFileSync(path.join(dir, 'dist/open-issues/index.html'), 'utf-8');
     assert.ok(openIssuesHtml.includes('未解決タスク一覧'));
 
-    // Now delete data/labels.yaml and set pages.labels: false -> compiles cleanly with no label warnings & omits /labels/
+    // Now delete data/labels.yaml and data/messages.yaml and set pages.labels: false
+    // -> compiles cleanly with no label warnings, uses generic open_issues defaults, and writes generic Step Summary without hardcoded keywords
     fs.unlinkSync(path.join(dir, 'data/labels.yaml'));
+    if (fs.existsSync(path.join(dir, 'data/messages.yaml'))) {
+      fs.unlinkSync(path.join(dir, 'data/messages.yaml'));
+    }
     fs.writeFileSync(
       cfgPath,
       fs.readFileSync(cfgPath, 'utf-8').replace('labels: true,', 'labels: false,'),
       'utf-8'
     );
-    const compNoLabels = runNode(dir, 'scripts/compile-db.mjs');
+    const stepSummaryNoLabels = path.join(dir, 'step-summary-no-labels.md');
+    const compNoLabels = runNode(dir, 'scripts/compile-db.mjs', [], { GITHUB_STEP_SUMMARY: stepSummaryNoLabels });
     assert.equal(compNoLabels.status, 0, compNoLabels.stderr);
     const dbNoLabels = JSON.parse(fs.readFileSync(path.join(dir, 'src/generated/db.json'), 'utf-8'));
     assert.ok(!dbNoLabels.warnings.some((w) => w.includes('undefined page label')), 'No undefined label warnings when labels.yaml is absent');
     assert.equal(dbNoLabels.entities.find((e) => e.id === 'alphania').resolved_labels.length, 0);
+    assert.equal(dbNoLabels.messages['open_issues.title'].text, '文中ラベルの一覧');
+    assert.equal(dbNoLabels.messages['open_issues.nav_label'].text, '文中ラベル一覧');
+    const noLabelsSummaryText = fs.readFileSync(stepSummaryNoLabels, 'utf-8');
+    assert.match(noLabelsSummaryText, /- \*\*Listed inline labels\*\*: 0/);
+    assert.ok(!noLabelsSummaryText.includes('Listed inline labels (`[要検討]`'), 'Step Summary heading must not hardcode [要検討] when labels.yaml is absent');
 
     execFileSync(process.execPath, [astroBin, 'build'], {
       cwd: dir,
@@ -1050,6 +1060,8 @@ categories: [nations]
       env: { ...process.env, ASTRO_TELEMETRY_DISABLED: '1' },
     });
     assert.ok(!fs.existsSync(path.join(dir, 'dist/labels/index.html')), '/labels/ must NOT be generated when pages.labels=false');
+    const genericOpenIssuesHtml = fs.readFileSync(path.join(dir, 'dist/open-issues/index.html'), 'utf-8');
+    assert.ok(genericOpenIssuesHtml.includes('文中ラベルの一覧'));
   } finally {
     cleanupDir(dir);
   }

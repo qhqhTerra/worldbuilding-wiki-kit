@@ -5,7 +5,7 @@ import db from '../generated/db.json';
 const config = db.config;
 const messages = db.messages || {};
 const base = db.base_prefix || '';
-const stubNsLabel = messages['namespace.stub']?.text || config.labels.stubNamespace;
+const stubNsLabel = messages['namespace.stub'].text;
 ---
 <BaseLayout title="ページが見つかりません (404)" noindex={true}>
   <h1>ページが見つかりません (404)</h1>

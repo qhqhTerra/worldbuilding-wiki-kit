@@ -32,7 +32,7 @@ export const DEFAULT_MESSAGES = {
     tone: 'warning',
   },
   'open_issues.title': {
-    text: '要検討事項一覧',
+    text: '文中ラベルの一覧',
     tone: 'default',
   },
   'open_issues.subtitle': {
@@ -40,11 +40,11 @@ export const DEFAULT_MESSAGES = {
     tone: 'default',
   },
   'open_issues.notice': {
-    text: 'この一覧は公開済み記事・整理シートに記された一覧対象の文中ラベルを集計したものです。各項目が自由に編集可能な募集案件とは限らないため、変更前にコミュニティの方針を確認してください。',
+    text: 'この一覧は公開済み記事・整理シートに記された一覧対象の文中ラベルを集計したものです。各項目の方針はコミュニティの運用規定を確認してください。',
     tone: 'default',
   },
   'open_issues.nav_label': {
-    text: '要検討事項',
+    text: '文中ラベル一覧',
     tone: 'default',
   },
   'article.non_canon_notes.heading': {

@@ -9,10 +9,10 @@ const completedArticles = db.entities.filter((e) => e.body_kind === 'article');
 const factsheets = db.entities.filter((e) => e.body_kind === 'factsheet');
 const dbOnly = db.entities.filter((e) => e.body_kind === 'none');
 const profileAuthors = db.authors.filter((a) => a.has_profile_page);
-const authorNsLabel = messages['namespace.author']?.text || config.labels.authorNamespace;
-const categoryNsLabel = messages['namespace.category']?.text || config.labels.categoryNamespace;
-const stubNsLabel = messages['namespace.stub']?.text || config.labels.stubNamespace;
-const openIssuesTitle = messages['open_issues.title']?.text || '要検討事項一覧';
+const authorNsLabel = messages['namespace.author'].text;
+const categoryNsLabel = messages['namespace.category'].text;
+const stubNsLabel = messages['namespace.stub'].text;
+const openIssuesTitle = messages['open_issues.title'].text;
 
 const catMap = Object.fromEntries(db.categories.map((c) => [c.id, c]));
 const rootCategory = db.category_root_ids?.[0] ? catMap[db.category_root_ids[0]] : null;

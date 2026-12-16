@@ -62,11 +62,11 @@ const combinedBacklinks = Array.isArray(entity.backlinks) ? entity.backlinks : [
 
 const factsheetBanner = messages['article.banner.factsheet'];
 const noneBanner = messages['article.banner.none'];
-const nonCanonHeading = messages['article.non_canon_notes.heading']?.text || 'データベース保管メモ';
-const ideasSummary = messages['article.non_canon_notes.ideas_summary']?.text || '未確定の提案・検討中メモ';
-const deprecatedSummary = messages['article.non_canon_notes.deprecated_summary']?.text || '変更・撤回された旧設定';
-const reviewedFieldLabel = messages['article.infobox.reviewed_label']?.text || '確認メモ（自己申告）';
-const categoryNsLabel = messages['namespace.category']?.text || config.labels.categoryNamespace;
+const nonCanonHeading = messages['article.non_canon_notes.heading'].text;
+const ideasSummary = messages['article.non_canon_notes.ideas_summary'].text;
+const deprecatedSummary = messages['article.non_canon_notes.deprecated_summary'].text;
+const reviewedFieldLabel = messages['article.infobox.reviewed_label'].text;
+const categoryNsLabel = messages['namespace.category'].text;
 
 function formatInfoboxValue(val) {
   if (val === null || val === undefined || val === '') return '未設定';

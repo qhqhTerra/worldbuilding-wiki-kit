@@ -15,24 +15,26 @@ audience: [human_editors, site_admins, external_llms]
 
 | 画面の場所 | `data-slot` | 編集するファイル | キー名・設定方法 |
 | :--- | :--- | :--- | :--- |
-| 左上のサイト名・サブタイトル・ロゴ画像 | `site-brand` | `site.config.mjs` | `siteName`, `siteSubtitle`, `logo`（`image`, `alt`, `text`） |
-| 左サイドバーの項目・グループ・外部リンク | `sidebar-nav` | `data/navigation.yaml`（任意） | `sidebar[].title`, `sidebar[].items[]`（`label`, `path` / `url`） |
-| 上部タブ（「記事」「編集履歴（GitHub）」） | `topbar-tabs` | `site.config.mjs` | `repositoryUrl`, `repositoryBranch` |
-| 上部右端の運用モード表示（テスト公開／公開モード） | `header-notice` | `data/messages.yaml` | `header.notice.test`（`noindexTestMode: true` 時）, `header.notice.public`（`false` 時）。非表示にする場合は `tone: hidden` |
-| 記事タイトル横のアイコン群（重要マーク・普通マーク） | `article-indicators` | `data/marks.yaml` ＋ `data/page_marks.yaml` | `marks.<id>`（`label`, `icon`, `link`, `allow_in_meta`）と `assignments[]` |
-| 記事タイトル直下のページラベル（例：正史・検討中・独自区分） | `article-page-labels` | `data/labels.yaml` ＋ 各 `meta.yaml` | `page.values.<id>`（`text`, `tone`, `autolink`, `export`, `link`）を定義し、`meta.yaml` の `labels: [...]` に指定 |
-| 記事右側の Infobox（表示項目・単位・種別別構成） | `article-infobox` | `data/infobox.yaml`（任意）＋ 各 `meta.yaml` | `default[]` / `types.<type>[]`（`key`, `label`, `format`, `unit`, `hide_when_empty`）。個別項目は `extra_infobox` |
+| 左上のサイト名・サブタイトル・ロゴマーク | `site-brand` | `site.config.mjs` | `siteName`, `siteSubtitle`, `logoMark`, `logoAlt` |
+| 左サイドバーの項目・グループ・外部リンク | `sidebar-nav` | `data/navigation.yaml`（任意）＋ `site.config.mjs` | `sidebar[].title`, `sidebar[].items[]`（`label`, `path` / `url`）。未配置時は `site.config.mjs` の `pages.*` と `repositoryUrl`, `repositoryBranch` から標準メニューを自動生成 |
+| 上部ナビゲーションタブ（メインページ・DB探索・カテゴリ等） | `topbar-tabs` | `site.config.mjs` ＋ `data/messages.yaml` | 各タブの表示有無は `site.config.mjs` の `pages.*`（`database`, `categories`, `stubs`, `media`, `recent`, `openIssues`）で切替。`未作成語` は `namespace.stub`（または `site.config.mjs` の `labels.stubNamespace`）、一覧タブ名は `open_issues.nav_label` で変更可。その他のタブ文言は現在コード内に固定（画面文言の第2段で移行予定） |
+| 上部右端の運用モード表示（テスト公開／公開モード） | `header-notice` | `data/messages.yaml` ＋ `site.config.mjs` | `header.notice.test`（`noindexTestMode: true` 時）, `header.notice.public`（`false` 時）。非表示にする場合は `tone: hidden` |
+| トップページの統計サマリ行 | `homepage-statistics` | `site.config.mjs` | `homepage.showStatistics`, `homepage.statistics`（`entities`, `articles`, `factsheets`, `db_only`, `categories`, `stubs`, `media`, `authors`, `open_issues`） |
+| 記事タイトル横のアイコン群（重要マーク・普通マーク） | `article-page-marks` | `data/marks.yaml` ＋ `data/page_marks.yaml`（＋各 `meta.yaml`） | `marks.<id>`（`label`, `icon`, `link`, `allow_in_meta`, `require_date`）と `assignments[]`。`allow_in_meta: true` の普通マークは各 `meta.yaml` の `marks[]` からも付与可 |
+| 記事タイトル直下のページラベル（区分等・複数可） | `article-page-labels` | `data/labels.yaml` ＋ 各 `meta.yaml` | `page.caption`, `page.values.<id>`（`text`, `tone`, `autolink`, `export`, `link`）を定義し、`meta.yaml` の `labels: [...]`（または互換 `canon_level`）に指定 |
+| 記事右側の Infobox（表示項目・単位・種別別構成・画像） | `article-infobox` | `data/infobox.yaml`（任意）＋ 各 `meta.yaml` ＋ `site.config.mjs` | `default[]` / `types.<type>[]`（`key`, `label`, `format`, `unit`, `hide_when_empty`）。記事個別の任意項目は `extra_infobox`、画像は `infobox_images`、空欄行の表示有無は `site.config.mjs` の `article.showEmptyFields` |
 | Infobox 内の確認メモ欄の見出し文言 | `article-infobox-reviewed` | `data/messages.yaml` | `article.infobox.reviewed_label`（既定：`確認メモ（自己申告）`） |
 | DB整理シート（`body_kind: factsheet`）上部の案内バナー | `article-banner-factsheet` | `data/messages.yaml` | `article.banner.factsheet` |
 | 未記事化レコード（本文なし）上部の案内バナー | `article-banner-none` | `data/messages.yaml` | `article.banner.none` |
 | 本文見出し横の節ラベル（自動リンク除外・LLM書き出し分離等） | （見出し内 `.mw-section-label`） | `data/labels.yaml` | `section.<id>`（`match`, `text`, `tone`, `autolink`, `export`, `link`） |
-| 本文中の文中ラベル（`[要検討: ...]` 等） | （本文内 `.mw-inline-label`） | `data/labels.yaml` | `inline.<キーワード>`（`text`, `tone`, `list`, `link`） |
-| 記事下部の保管メモ枠（`ideas` / `deprecated_notes`）の見出し | `article-non-canon-notes` | `data/messages.yaml` | `article.non_canon_notes.heading`, `ideas_summary`, `deprecated_summary` |
-| 要検討事項一覧（`/open-issues/`）の見出し・注記・サイドバー名 | `open-issues-header`, `open-issues-notice` | `data/messages.yaml` ＋ `site.config.mjs` | `open_issues.title`, `subtitle`, `notice`, `nav_label`（公開切替は `site.config.mjs` の `pages.openIssues`） |
+| 本文中の文中ラベル（`[キーワード: 補足]` 等） | （本文内 `.mw-inline-label`） | `data/labels.yaml` | `inline.<キーワード>`（`text`, `tone`, `list`, `link`） |
+| 記事下部の保管メモ枠（`ideas` / `deprecated_notes`）の見出し | `article-non-canon-notes` | `data/messages.yaml` | `article.non_canon_notes.heading`, `article.non_canon_notes.ideas_summary`, `article.non_canon_notes.deprecated_summary` |
+| 文中ラベル集計一覧（`/open-issues/`）の見出し・注記・ナビ名 | `open-issues-header`, `open-issues-notice` | `data/messages.yaml` ＋ `site.config.mjs` | `open_issues.title`, `open_issues.subtitle`, `open_issues.notice`, `open_issues.nav_label`（公開切替は `site.config.mjs` の `pages.openIssues`） |
 | ラベル定義・トーン見本一覧（`/labels/`） | — | `site.config.mjs` ＋ `data/labels.yaml` | 公開切替は `site.config.mjs` の `pages.labels`（既定 `true`） |
-| `/db/` のフィルタ・ソート構成 | — | `site.config.mjs` | `database.defaultSort`, `database.filters`（`type`, `region`, `era`, `activity_status`, `page_label`） |
+| `/db/` のフィルタ・ソート構成 | — | `site.config.mjs` | `database.defaultSort`, `database.filters`（`body_kind`, `type`, `region`, `era`, `activity_status`, `page_label` / `canon_level`） |
+| 名前空間の呼称（執筆者・カテゴリ・未作成語） | — | `data/messages.yaml` または `site.config.mjs` | `namespace.author`, `namespace.category`, `namespace.stub`（未記載時は `site.config.mjs` の `labels.authorNamespace`, `labels.categoryNamespace`, `labels.stubNamespace`） |
 | `/llms.txt` の優先参照順位・用語注記 | — | `data/messages.yaml` | `llms.priority_note`, `llms.canonical_note` |
-| フッターの著作権・ライセンス表記 | `footer` | `site.config.mjs` | `licenseName`, `licenseUrl`, `repositoryUrl` |
+| フッターの著作権・ライセンス表記・サイト名 | `footer` | `site.config.mjs` | `contentLicenseName`, `contentLicenseUrl`, `siteName` |
 
 ---
 

@@ -78,7 +78,6 @@ Discord などを一次情報・議論の拠点としつつ、公開側を **Git
 | `data/profiles/<id>.md` | 自己紹介記事（配置した人のみ `/authors/<id>/` ページ生成） | 希望する参加者（任意） |
 | `data/interwiki.yaml` | 他Wikiへのインターウィキ定義（`$1` / `oldid=$2` / `User:$1`） | 管理者・編集者 |
 | `guides/` | 外部LLM・編集者向けの総合ガイド・変換規範・カスタマイズ逆引き（`CUSTOMIZE.md`）・設定カード・スキーマ早見表（`SCHEMA.md`） | 参照用 |
-| `CHANGELOG.md` | バージョンごとの変更履歴 | 参照用 |
 | `scripts/` | DBコンパイラ（`compile-db.mjs`）・サニタイザ・URL解決・XML変換器（`import-mw-xml.mjs`） | 普段は触らない |
 | `src/` | Astro ページおよび MediaWiki 風スタイルシート | 普段は触らない |
 | `tests/` | Node.js 標準機能のみの軽量回帰テスト（`npm test`） | 開発・保守時 |

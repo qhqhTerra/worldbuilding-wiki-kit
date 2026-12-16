@@ -11,8 +11,8 @@ const messages = db.messages || {};
 const base = db.base_prefix || '';
 const openIssues = Array.isArray(db.open_issues) ? db.open_issues : [];
 
-const pageTitle = messages['open_issues.title']?.text || '要検討事項一覧';
-const pageSubtitle = messages['open_issues.subtitle']?.text || '公開済み本文中の文中ラベル（一覧対象）を横断集計した一覧';
+const pageTitle = messages['open_issues.title'].text;
+const pageSubtitle = messages['open_issues.subtitle'].text;
 const pageNotice = messages['open_issues.notice'];
 ---
 <BaseLayout title={pageTitle} activeTab="open-issues">
