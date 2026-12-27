@@ -3,7 +3,6 @@ role: human_canonical_body
 body_kind: article
 canonical: true
 ai_direct_edit: forbidden
-license: CC-BY-SA-4.0
 ---
 **アルファ大陸**（西大陸）は、西側を大西洋、東側を中央海に面する大陸である。
 

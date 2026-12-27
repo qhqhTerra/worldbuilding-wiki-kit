@@ -3,7 +3,6 @@ role: human_canonical_body
 body_kind: article
 canonical: true
 ai_direct_edit: forbidden
-license: CC-BY-SA-4.0
 ---
 **アルファニア共和国**は、アルファ大陸の大部分を占める[[wp:共和制]]国家である。西は大西洋に接し、東は中央海を隔ててベータ大陸と向かい合う。
 

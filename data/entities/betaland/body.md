@@ -3,7 +3,6 @@ role: human_canonical_body
 body_kind: factsheet
 canonical: true
 ai_direct_edit: forbidden
-license: CC-BY-SA-4.0
 ---
 ## 1. 現行確定設定
 - ベータ大陸の大部分を統治する立憲君主制国家。西は中央海、東は大東洋に面する。

@@ -38,7 +38,7 @@ Discord などを一次情報・議論の拠点としつつ、公開側を **Git
 
 ## 設計思想（このキットの約束ごと）
 
-- **薄く・決定論的・Node.js一本化**: システム内にLLMのAPI呼び出しを組み込みません。ビルドは100%オフライン・再現可能に動作します。
+- **薄く・LLM非内蔵・Node.js一本化**: システム内にLLMのAPI呼び出しを組み込みません。同じデータと設定からは、オフラインでも同じサイトが生成されます。
 - **表の見た目はMediaWiki（Wikipedia）の基本ビジュアル**: 白基調・左サイドバー・右寄せInfobox・自動目次・下部カテゴリ枠。サイト名・ロゴ・表示設定は `site.config.mjs`、UI文言は `data/messages.yaml`、ラベル語彙は `data/labels.yaml`、種別別Infoboxは `data/infobox.yaml`、サイドバーは `data/navigation.yaml` で、コードに触れず差し替えできます（逆引き表：[`guides/CUSTOMIZE.md`](./guides/CUSTOMIZE.md)）。
 - **許可リスト方式の安全な HTML 処理**: Markdown 基本表現に加え、ルビ（`<ruby>`）・折りたたみ（`<details>`）・セル結合表（`<table class="wikitable">`）等を許可し、スクリプトや任意スタイル・外部画像等はビルド時に無害化・警告します（規約：`guides/SCHEMA.md`）。
 - **編集者各自の最新LLMに自然言語の規範で任せる**: `guides/` 配下に作業規範とデータ仕様早見表（`guides/SCHEMA.md`）を同梱しています。リポジトリ全体を編集者手元のLLMへ読ませれば、投稿や変換を案内できます。
@@ -97,6 +97,12 @@ npm run dev
 npm run build
 ```
 
+データの警告（未解決リンク・未定義脚注など）が1件でもあれば失敗させる検査：
+
+```bash
+npm run compile -- --strict
+```
+
 LLM / NotebookLM 向けバンドルのみ単独再生成：
 
 ```bash
@@ -119,7 +125,7 @@ npm test
 
 ---
 
-## MediaWiki XMLダンプからの初期取り込み（決定論的1段階変換）
+## MediaWiki XMLダンプからの初期取り込み（LLMを使わない機械的な1段階変換）
 
 MediaWiki の `Special:Export` で取得した XML から、過去リビジョン差分本文を破棄しつつ、**最新本文＋固定版番号（`oldid`）・日時＋編集者ごとの編集回数集計＋CC帰属情報（`edit_history` 底の `kind: import` ＆引用時原文 `quoted_body`）**を `data/entities/` へ出力します。
 

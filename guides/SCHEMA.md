@@ -84,11 +84,11 @@ edit_history:
 
 ```markdown
 ---
-role: human_canonical_body
 body_kind: article          # article（完成品Wiki記事）または factsheet（DB整理シート）
+# 以下は編集者・LLM向けの表示（ビルドには影響しない）
+role: human_canonical_body
 canonical: true
 ai_direct_edit: forbidden
-license: CC-BY-SA-4.0
 ---
 標準Markdown本文。`##` / `###` から目次・見出し文字列アンカーを自動生成。
 - 脚注：`[^1]` と末尾 `[^1]: 出典テキスト`
@@ -254,7 +254,7 @@ types:
 
 ### 6.5 LLM / NotebookLM 向けまとめ Markdown（`public/bundles/`）
 
-ビルド時（または単独コマンド `npm run export:bundles`）に、`data/labels.yaml` の `export` スイッチ（`main` / `separate` / `exclude`）に従って以下を自動生成します。
+ビルド時（または単独コマンド `npm run export:bundles`）に、`data/labels.yaml` の `export` スイッチ（`main` / `separate` / `exclude`）に従って以下を自動生成します。脚注は記事間で番号が重ならないよう、`[^1]` を `[^<id>-1]` の形にして書き出します。
 
 - `public/bundles/all-main.md`: `export: main` のエンティティ（`separate` / `exclude` 節を除去済み）
 - `public/bundles/all-separate.md`: `export: separate` のエンティティおよび記事内から分離された `separate` 節
