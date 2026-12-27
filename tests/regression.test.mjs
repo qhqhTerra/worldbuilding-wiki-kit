@@ -1334,6 +1334,51 @@ test('11. LLM Bundles: section export applies to ##/### only, and footnotes stay
   }
 });
 
+test('12. LLM Bundles: footnote definitions follow the sections that use them', () => {
+  const dir = createIsolatedCopy();
+  const world = fs.mkdtempSync(path.join(os.tmpdir(), 'wbk-fn-'));
+  try {
+    const writeEntity = (id, lines) => {
+      fs.mkdirSync(path.join(world, 'entities', id), { recursive: true });
+      fs.writeFileSync(path.join(world, 'entities', id, 'meta.yaml'), `id: ${id}\nname: ${id}\n`, 'utf-8');
+      fs.writeFileSync(path.join(world, 'entities', id, 'body.md'), ['---', 'body_kind: article', '---', ...lines, ''].join('\n'), 'utf-8');
+    };
+    const defs = ['', '[^1]: 現行の出典', '[^2]: 案の出典', '[^3]: 旧設定の出典', '[^c]: 共通の出典'];
+    const main = ['## 概要', '現行[^1]、共通[^c]。'];
+    const idea = ['## 未確定', '案[^2]、共通[^c]。'];
+    const old = ['## 旧設定', '旧[^3]。'];
+    writeEntity('main_last', [...old, ...idea, ...main, ...defs]);
+    writeEntity('idea_last', [...main, ...old, ...idea, ...defs]);
+    writeEntity('old_last', [...main, ...idea, ...old, ...defs]);
+    writeEntity('unsplit', ['## 概要', '冒頭[^1]。', '', '[^1]: 途中に置いた出典', '', '続きの文。']);
+    fs.writeFileSync(
+      path.join(world, 'labels.yaml'),
+      'section:\n  old: { match: [旧設定], export: exclude }\n  idea: { match: [未確定], export: separate }\n',
+      'utf-8'
+    );
+
+    const res = runNode(dir, 'scripts/compile-db.mjs', ['--strict'], { WBK_DATA_DIR: world });
+    assert.equal(res.status, 0, res.stderr || res.stdout);
+    const allMain = fs.readFileSync(path.join(dir, 'public/bundles/all-main.md'), 'utf-8');
+    const allSep = fs.readFileSync(path.join(dir, 'public/bundles/all-separate.md'), 'utf-8');
+    const count = (text, needle) => text.split(needle).length - 1;
+
+    for (const id of ['main_last', 'idea_last', 'old_last']) {
+      assert.equal(count(allMain, `[^${id}-1]: 現行の出典`), 1, `${id}: main keeps its source`);
+      assert.equal(count(allMain, `[^${id}-c]: 共通の出典`), 1, `${id}: main keeps the shared source`);
+      assert.equal(count(allSep, `[^${id}-2]: 案の出典`), 1, `${id}: separate keeps its source`);
+      assert.equal(count(allSep, `[^${id}-c]: 共通の出典`), 1, `${id}: separate keeps the shared source`);
+      assert.ok(!allMain.includes(`[^${id}-2]`), `${id}: main must not carry sources of separated sections`);
+      assert.ok(!allSep.includes(`[^${id}-1]`), `${id}: separate must not carry sources of main sections`);
+    }
+    assert.ok(!allMain.includes('旧設定の出典') && !allSep.includes('旧設定の出典'), 'sources used only in excluded sections are dropped');
+    assert.ok(allMain.includes('冒頭[^unsplit-1]。\n\n[^unsplit-1]: 途中に置いた出典\n\n続きの文。'), 'unsplit bodies keep their layout');
+  } finally {
+    cleanupDir(dir);
+    cleanupDir(world);
+  }
+});
+
 let passed = 0;
 let failed = 0;
 for (const { name, fn } of registeredTests) {
