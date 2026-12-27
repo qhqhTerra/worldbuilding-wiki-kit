@@ -1,0 +1,84 @@
+/**
+ * Configurable page namespaces (data/namespaces.yaml).
+ *
+ * A page with `namespace: <id>` in meta.yaml is titled "<namespace name>:<name>" and is a different page
+ * from an article of the same name. When [[X]] has no article, pages named X in `fallback: true` namespaces
+ * are offered as small marks next to the red link. The kit knows nothing about what a namespace means.
+ */
+
+/** Parse data/namespaces.yaml. The order is kept: marks are shown in this order. */
+export function parseNamespaces(rawObj, interwikiPrefixes, warnings) {
+  const rawList = Array.isArray(rawObj?.namespaces) ? rawObj.namespaces : [];
+  const namespaces = [];
+  const usedKeys = new Set();
+  rawList.forEach((spec, idx) => {
+    const ctx = `data/namespaces.yaml namespaces[${idx}]`;
+    const id = String(spec?.id ?? '').trim();
+    const name = String(spec?.name ?? '').trim();
+    if (!id || !name || /[:|[\]]/.test(id + name)) {
+      warnings.push(`[WARN] ${ctx}: "id" and "name" are required and must not contain ":", "|", "[" or "]"; skipped.`);
+      return;
+    }
+    const keys = new Set([id, name]);
+    const taken = [...keys].find((key) => usedKeys.has(key));
+    if (taken) {
+      warnings.push(`[WARN] ${ctx}: "${taken}" is already used by another namespace; skipped.`);
+      return;
+    }
+    for (const key of keys) {
+      usedKeys.add(key);
+      if (interwikiPrefixes[key]) {
+        warnings.push(`[WARN] ${ctx}: "${key}" is also a prefix in data/interwiki.yaml; [[${key}:...]] links to the other wiki.`);
+      }
+    }
+    const mark = String(spec.mark ?? '').trim() || name;
+    namespaces.push({ id, name, mark, fallback: spec.fallback === true });
+  });
+  return namespaces;
+}
+
+/** Give a namespaced entity its full title. `base_name` keeps the name without the namespace. */
+export function applyNamespaceToEntity(entity, namespaces, warnings) {
+  if (!entity.namespace) return;
+  const id = String(entity.namespace).trim();
+  const ns = namespaces.find((n) => n.id === id);
+  if (!ns) {
+    warnings.push(`[WARN] Entity "${entity.id}" uses undefined namespace "${id}"; treated as a normal page.`);
+    return;
+  }
+  entity.namespace = ns.id;
+  entity.base_name = entity.name;
+  entity.name = `${ns.name}:${entity.base_name}`;
+}
+
+/** Look up namespaced pages by name or alias. Names win over aliases. */
+export function createNamespaceIndex(namespaces, entities) {
+  const pagesById = new Map(namespaces.map((ns) => [ns.id, new Map()]));
+  const members = entities.filter((e) => e.base_name && e.link_mode !== 'disabled');
+  const register = (e, term) => {
+    const pages = pagesById.get(e.namespace);
+    if (term && !pages.has(term)) pages.set(term, { target_id: e.id, name: e.name, has_article: e.has_article });
+  };
+  for (const e of members) register(e, e.base_name);
+  for (const e of members) e.aliases.forEach((alias) => register(e, alias));
+
+  return {
+    /** "db:X" or "<namespace name>:X" -> { title, page }. Returns null when the prefix is not a namespace. */
+    parseTarget(target) {
+      const colon = target.indexOf(':');
+      if (colon < 0) return null;
+      const prefix = target.slice(0, colon).trim();
+      const ns = namespaces.find((n) => n.id === prefix || n.name === prefix);
+      if (!ns) return null;
+      const name = target.slice(colon + 1).trim();
+      return { title: `${ns.name}:${name}`, page: pagesById.get(ns.id).get(name) || null };
+    },
+    /** Pages to offer when none of `terms` has an article: at most one per `fallback: true` namespace. */
+    findFallbacks(terms) {
+      return namespaces
+        .filter((ns) => ns.fallback)
+        .map((ns) => ({ ns, page: terms.map((t) => pagesById.get(ns.id).get(t)).find(Boolean) }))
+        .filter(({ page }) => page);
+    },
+  };
+}

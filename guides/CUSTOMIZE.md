@@ -33,6 +33,7 @@ audience: [human_editors, site_admins, external_llms]
 | ラベル定義・トーン見本一覧（`/labels/`） | — | `site.config.mjs` ＋ `data/labels.yaml` | 公開切替は `site.config.mjs` の `pages.labels`（既定 `true`） |
 | `/db/` のフィルタ・ソート構成 | — | `site.config.mjs` | `database.defaultSort`, `database.filters`（`body_kind`, `type`, `region`, `era`, `activity_status`, `page_label` / `canon_level`） |
 | 名前空間の呼称（執筆者・カテゴリ・未作成語） | — | `data/messages.yaml` または `site.config.mjs` | `namespace.author`, `namespace.category`, `namespace.stub`（未記載時は `site.config.mjs` の `labels.authorNamespace`, `labels.categoryNamespace`, `labels.stubNamespace`） |
+| 記事がないときの赤リンクに添える印（［DB］等） | （本文内 `.mw-ns-marks`） | `data/namespaces.yaml` | `namespaces[].mark`, `name`, `fallback`（未配置時は印なし。[SCHEMA.md](SCHEMA.md) の「7. その他のマスタファイルと表示設定」） |
 | `/llms.txt` の優先参照順位・用語注記 | — | `data/messages.yaml` | `llms.priority_note`, `llms.canonical_note` |
 | フッターの著作権・ライセンス表記・サイト名 | `footer` | `site.config.mjs` | `contentLicenseName`, `contentLicenseUrl`, `siteName` |
 

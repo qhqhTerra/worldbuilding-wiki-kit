@@ -15,7 +15,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import yaml from 'js-yaml';
-import { Marked } from 'marked';
 import {
   getNormalizedSiteConfig,
   loadSiteConfig,
@@ -44,6 +43,8 @@ import {
   validateVocabularies,
 } from './vocab-and-infobox.mjs';
 import { writeExportBundles } from './export-bundles.mjs';
+import { maskCode, mdParser } from './markdown-source.mjs';
+import { applyNamespaceToEntity, createNamespaceIndex, parseNamespaces } from './namespaces.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -58,23 +59,6 @@ const API_WIKI_DIR = path.join(PUBLIC_DIR, 'api', 'wiki');
 fs.mkdirSync(GEN_DIR, { recursive: true });
 fs.mkdirSync(PUBLIC_DIR, { recursive: true });
 fs.mkdirSync(API_WIKI_DIR, { recursive: true });
-
-// Custom Marked instance: emits <wbk-hN> for Markdown headings so the sanitizer
-// can allow Markdown headings while rejecting raw author-written <h1>..<h6> tags.
-const mdParser = new Marked({
-  gfm: true,
-  breaks: false,
-  renderer: {
-    heading({ tokens, depth }) {
-      const text = this.parser.parseInline(tokens);
-      return `<wbk-h${depth}>${text}</wbk-h${depth}>\n`;
-    },
-    html({ text }) {
-      // Prevent raw HTML from spoofing internal Markdown heading marker tags
-      return String(text).replace(/<(\/?)wbk-h([1-6])/gi, '&lt;$1wbk-h$2');
-    },
-  },
-});
 
 function stripBom(text) {
   return text ? text.replace(/^\uFEFF/, '') : text;
@@ -142,6 +126,7 @@ function renderInlineMarkdownSanitized(mdText, contextLabel, warnings) {
 
 /**
  * Extract Markdown footnotes and insert placeholder tokens so sanitizer never strips compiler markup.
+ * Expects code to be masked. Footnote `html` is filled in by the caller after the body is processed.
  */
 function extractAndResolveFootnotes(mdBody, entityId, warnings, placeholders) {
   const defs = new Map();
@@ -179,7 +164,7 @@ function extractAndResolveFootnotes(mdBody, entityId, warnings, placeholders) {
         num,
         key,
         text: fnText,
-        html: renderInlineMarkdownSanitized(fnText, `Entity "${entityId}" footnote [^${key}]`, warnings),
+        html: '',
         ref_ids: [],
       };
       keyToFootnote.set(key, fnObj);
@@ -323,20 +308,50 @@ function renderStubMarkup(label, stubId, note, basePrefix, stubsPageEnabled) {
   return `<a class="stub-link" href="${href}" title="${escapeHtml(titleText)}">${label}</a>`;
 }
 
-function resolveExplicitLinks(
-  mdBody,
-  selfId,
-  lookupMap,
-  interwikiPrefixes,
-  basePrefix,
-  stubsPageEnabled,
-  warnings,
-  placeholders
-) {
-  const explicitLinkedIds = new Set();
-  const resolved = mdBody.replace(/\[\[([^\]|]+?)(?:\|([^\]]+?))?\]\]/g, (full, rawTarget, rawLabel) => {
+/**
+ * Per-page link state: renders the marks that offer namespaced pages next to a red link.
+ * A page is offered only once per article, however many times the red link appears.
+ */
+function createFallbackMarker(namespaceIndex, selfId, basePrefix) {
+  const offeredIds = new Set();
+  return {
+    offeredIds,
+    render(terms) {
+      const found = namespaceIndex.findFallbacks(terms);
+      const fresh = found.filter(({ page }) => page.target_id !== selfId && !offeredIds.has(page.target_id));
+      const links = fresh.map(({ ns, page }) => {
+        offeredIds.add(page.target_id);
+        return `<a class="wiki-link" href="${basePrefix}/wiki/${page.target_id}" title="${escapeHtml(page.name)}">［${escapeHtml(ns.mark)}］</a>`;
+      });
+      return {
+        found: found.length > 0,
+        html: links.length > 0 ? `<sup class="mw-ns-marks">${links.join('')}</sup>` : '',
+      };
+    },
+  };
+}
+
+/** Resolve [[target]] / [[target|label]]. Expects code to be masked. */
+function resolveExplicitLinks(mdBody, ctx) {
+  const {
+    selfId,
+    lookupMap,
+    namespaceIndex,
+    fallbackMarker,
+    interwikiPrefixes,
+    basePrefix,
+    stubsPageEnabled,
+    warnings,
+    placeholders,
+  } = ctx;
+  const linkedIds = new Set();
+  const emit = (html) => {
+    placeholders.push(html);
+    return `@@WBKTOKEN${placeholders.length - 1}@@`;
+  };
+
+  const md = mdBody.replace(/\[\[([^\]|]+?)(?:\|([^\]]+?))?\]\]/g, (full, rawTarget, rawLabel) => {
     const targetKey = rawTarget.trim();
-    const label = (rawLabel || targetKey).trim();
 
     const iwMatch = targetKey.match(/^([a-zA-Z0-9_-]+):(.+)$/);
     if (iwMatch && interwikiPrefixes[iwMatch[1]]) {
@@ -346,37 +361,38 @@ function resolveExplicitLinks(
       const iwLabel = rawLabel ? rawLabel.trim() : iwPage;
       const iwName = interwikiPrefixes[iwPrefix].name || iwPrefix;
       if (!iwUrl) return escapeHtml(iwLabel);
-      const token = `@@WBKTOKEN${placeholders.length}@@`;
-      placeholders.push(
+      return emit(
         `<a class="interwiki-link" href="${escapeHtml(iwUrl)}" title="${escapeHtml(iwName)}: ${escapeHtml(iwPage)}" rel="noopener noreferrer">${escapeHtml(iwLabel)}</a>`
       );
-      return token;
     }
 
-    const info = lookupMap.get(targetKey);
-    if (!info) {
+    // [[db:X]] and [[<namespace name>:X]] point at that namespace only, so they never fall back to another one
+    const direct = lookupMap.get(targetKey);
+    const namespaced = direct && !direct.is_stub ? null : namespaceIndex.parseTarget(targetKey);
+    const info = namespaced ? namespaced.page : direct;
+    const label = (rawLabel || namespaced?.title || targetKey).trim();
+
+    if (info && !info.is_stub) {
+      if (info.target_id === selfId) return escapeHtml(label);
+      linkedIds.add(info.target_id);
+      const cls = info.has_article ? 'wiki-link' : 'wiki-link db-only-link';
+      return emit(`<a class="${cls}" href="${basePrefix}/wiki/${info.target_id}">${escapeHtml(label)}</a>`);
+    }
+
+    const marks = namespaced ? { found: false, html: '' } : fallbackMarker.render([targetKey, ...(info?.terms || [])]);
+    if (info) {
+      linkedIds.add(info.target_id);
+      return emit(renderStubMarkup(escapeHtml(label), info.target_id, info.note, basePrefix, stubsPageEnabled) + marks.html);
+    }
+    if (!marks.found) {
       warnings.push(`[WARN] Entity "${selfId}" contains unresolved explicit link "[[${targetKey}]]".`);
-      const token = `@@WBKTOKEN${placeholders.length}@@`;
-      const html = stubsPageEnabled
-        ? `<a class="stub-link" href="${basePrefix}/stubs/" title="未登録のリンク先（未作成語一覧へ）: ${escapeHtml(targetKey)}">${escapeHtml(label)}</a>`
-        : `<span class="stub-link" title="未登録のリンク先: ${escapeHtml(targetKey)}">${escapeHtml(label)}</span>`;
-      placeholders.push(html);
-      return token;
     }
-    if (info.target_id === selfId) return escapeHtml(label);
-    explicitLinkedIds.add(info.target_id);
-    const token = `@@WBKTOKEN${placeholders.length}@@`;
-    if (info.is_stub) {
-      placeholders.push(
-        renderStubMarkup(escapeHtml(label), info.target_id, info.note, basePrefix, stubsPageEnabled)
-      );
-      return token;
-    }
-    const cls = info.has_article ? 'wiki-link' : 'wiki-link db-only-link';
-    placeholders.push(`<a class="${cls}" href="${basePrefix}/wiki/${info.target_id}">${escapeHtml(label)}</a>`);
-    return token;
+    const redLink = stubsPageEnabled
+      ? `<a class="stub-link" href="${basePrefix}/stubs/" title="未登録のリンク先（未作成語一覧へ）: ${escapeHtml(targetKey)}">${escapeHtml(label)}</a>`
+      : `<span class="stub-link" title="未登録のリンク先: ${escapeHtml(targetKey)}">${escapeHtml(label)}</span>`;
+    return emit(redLink + marks.html);
   });
-  return { md: resolved, explicitLinkedIds };
+  return { md, linkedIds };
 }
 
 function restorePlaceholders(htmlStr, placeholders) {
@@ -529,7 +545,7 @@ function addHeadingIdsAndExtractToc(htmlStr, sectionRules = []) {
   return { html: out, toc };
 }
 
-function applyAutoLinks(htmlStr, selfId, autoTerms, preLinkedIds, basePrefix, stubsPageEnabled, sectionRules = []) {
+function applyAutoLinks(htmlStr, selfId, autoTerms, preLinkedIds, basePrefix, stubsPageEnabled, sectionRules, fallbackMarker) {
   const linkedTargets = new Set(preLinkedIds);
   const referencedIds = new Set(preLinkedIds);
 
@@ -593,7 +609,7 @@ function applyAutoLinks(htmlStr, selfId, autoTerms, preLinkedIds, basePrefix, st
       referencedIds.add(info.target_id);
 
       if (info.is_stub) {
-        return renderStubMarkup(word, info.target_id, info.note, basePrefix, stubsPageEnabled);
+        return renderStubMarkup(word, info.target_id, info.note, basePrefix, stubsPageEnabled) + fallbackMarker.render(info.terms).html;
       }
       const cls = info.has_article ? 'wiki-link' : 'wiki-link db-only-link';
       return `<a class="${cls}" href="${basePrefix}/wiki/${info.target_id}">${word}</a>`;
@@ -1002,6 +1018,10 @@ async function main() {
       ? interwikiRaw.prefixes
       : {};
 
+  // 1c. Page namespaces (optional)
+  const namespacesRaw = loadYamlSafe(readTextIfExists(path.join(DATA_DIR, 'namespaces.yaml')), 'data/namespaces.yaml');
+  const namespaces = parseNamespaces(namespacesRaw, interwikiPrefixes, warnings);
+
   // 2. Stubs
   const stubsRaw = loadYamlSafe(readTextIfExists(path.join(DATA_DIR, 'stubs.yaml')), 'data/stubs.yaml');
   const stubs = (Array.isArray(stubsRaw.stubs) ? stubsRaw.stubs : []).map((rawStub, idx) => {
@@ -1209,6 +1229,7 @@ async function main() {
     process.exit(1);
   }
 
+  for (const e of entities) applyNamespaceToEntity(e, namespaces, warnings);
   const entityMap = new Map(entities.map((e) => [e.id, e]));
 
   // 5. Parent-child & category memberships
@@ -1321,6 +1342,10 @@ async function main() {
   const entityCoveredTerms = new Map(); // term -> entity_id (for non-disabled entities)
   const autoCandidates = new Map();     // term -> Map<target_id, info>
 
+  // Namespaced pages are reached by their full title only; their bare names and aliases stay free for articles
+  const namespaceIndex = createNamespaceIndex(namespaces, entities);
+  const linkTermsOf = (e) => (e.base_name ? [e.name] : [e.name, ...e.aliases]);
+
   function registerAutoCandidate(term, info) {
     if (!term) return;
     if (!autoCandidates.has(term)) autoCandidates.set(term, new Map());
@@ -1339,7 +1364,7 @@ async function main() {
 
     if (mode !== 'disabled') {
       explicitLookup.set(e.id, info);
-      for (const candidate of [e.name, ...e.aliases]) {
+      for (const candidate of linkTermsOf(e)) {
         if (!candidate) continue;
         if (!entityCoveredTerms.has(candidate)) entityCoveredTerms.set(candidate, e.id);
         if (!explicitLookup.has(candidate)) {
@@ -1349,7 +1374,7 @@ async function main() {
     }
 
     if (mode === 'auto' && allowAutoByLabel) {
-      for (const term of [e.name, ...e.aliases]) {
+      for (const term of linkTermsOf(e)) {
         registerAutoCandidate(term, info);
       }
     }
@@ -1370,6 +1395,7 @@ async function main() {
       has_article: false,
       is_stub: true,
       note: s.note || '',
+      terms: [s.name, ...(s.aliases || [])].filter(Boolean),
     };
 
     if (!explicitLookup.has(s.id)) {
@@ -1413,34 +1439,52 @@ async function main() {
   for (const e of entities) {
     if (e.has_article) {
       const placeholders = [];
-      const { md: withFootnotes, footnotes } = extractAndResolveFootnotes(e.body_md, e.id, warnings, placeholders);
+      // Kit syntax shown inside code must stay as written, so code is hidden until Markdown is parsed
+      const { md: maskedBody, unmask } = maskCode(e.body_md);
+      const { md: withFootnotes, footnotes } = extractAndResolveFootnotes(maskedBody, e.id, warnings, placeholders);
       const { md: withInlineLabels, inlineItems } = extractInlineLabels(withFootnotes, labelsConfig, placeholders);
-      const { md: withExplicit, explicitLinkedIds } = resolveExplicitLinks(
-        withInlineLabels,
-        e.id,
-        explicitLookup,
+      const fallbackMarker = createFallbackMarker(namespaceIndex, e.id, basePrefix);
+      const linkCtx = {
+        selfId: e.id,
+        lookupMap: explicitLookup,
+        namespaceIndex,
+        fallbackMarker,
         interwikiPrefixes,
         basePrefix,
         stubsPageEnabled,
         warnings,
-        placeholders
-      );
-      const withCommons = resolveCommonsImagesInMarkdown(withExplicit, allowWikimediaCommons, placeholders);
+        placeholders,
+      };
+      const { md: withExplicit, linkedIds: explicitLinkedIds } = resolveExplicitLinks(withInlineLabels, linkCtx);
+      const withCommons = unmask(resolveCommonsImagesInMarkdown(withExplicit, allowWikimediaCommons, placeholders));
+
+      const footnoteLinkedIds = new Set();
+      for (const fn of footnotes) {
+        const { md: fnMd, linkedIds } = resolveExplicitLinks(fn.text, linkCtx);
+        const fnHtml = renderInlineMarkdownSanitized(unmask(fnMd), `Entity "${e.id}" footnote [^${fn.key}]`, warnings);
+        fn.html = restorePlaceholders(fnHtml, placeholders);
+        fn.text = unmask(fn.text);
+        linkedIds.forEach((id) => footnoteLinkedIds.add(id));
+      }
 
       const bodyCtx = `data/entities/${e.folder_name}/body.md`;
       const sanitizedHtml = renderMarkdownSanitized(withCommons, bodyCtx, warnings);
       const withLocalMedia = resolveLocalImagesAndFigures(sanitizedHtml, e, mediaRegistry, bodyCtx);
       const restoredHtml = restorePlaceholders(withLocalMedia, placeholders);
       const { html: withIds, toc } = addHeadingIdsAndExtractToc(restoredHtml, labelsConfig.section);
-      const { html: linkedHtml, referencedIds } = applyAutoLinks(
+      const { html: linkedHtml, referencedIds: bodyReferencedIds } = applyAutoLinks(
         withIds,
         e.id,
         autoTerms,
         explicitLinkedIds,
         basePrefix,
         stubsPageEnabled,
-        labelsConfig.section
+        labelsConfig.section,
+        fallbackMarker
       );
+      const referencedIds = Array.from(
+        new Set([...bodyReferencedIds, ...footnoteLinkedIds, ...fallbackMarker.offeredIds])
+      ).sort();
 
       e.body_html = linkedHtml;
       e.toc = toc;
@@ -1483,7 +1527,7 @@ async function main() {
       const txt = add.text || '';
       for (const other of entities) {
         if (other.id === e.id) continue;
-        const termsToCheck = [other.name, ...other.aliases].filter(Boolean);
+        const termsToCheck = linkTermsOf(other).filter(Boolean);
         if (termsToCheck.some((t) => txt.includes(t))) {
           if (!other.addenda_mentions.some((b) => b.id === e.id)) {
             other.addenda_mentions.push({ id: e.id, name: e.name });
@@ -1796,6 +1840,7 @@ async function main() {
     url: `${absoluteBase}/wiki/${e.id}`,
     api_url: `${absoluteBase}/api/wiki/${e.id}.json`,
     name: e.name,
+    ...(e.base_name ? { namespace: e.namespace, base_name: e.base_name } : {}),
     aliases: e.aliases,
     deprecated_aliases: e.deprecated_aliases,
     type: e.type || null,

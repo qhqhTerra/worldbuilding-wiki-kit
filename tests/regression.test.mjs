@@ -1413,9 +1413,195 @@ test('13. LLM Bundles: footnote syntax inside code stays verbatim, and sources c
   }
 });
 
+/** Build a tiny external world for WBK_DATA_DIR. `entities` maps id -> { meta, body }. */
+function writeWorld(entities, files = {}) {
+  const world = fs.mkdtempSync(path.join(os.tmpdir(), 'wbk-world-'));
+  for (const [id, { meta, body }] of Object.entries(entities)) {
+    fs.mkdirSync(path.join(world, 'entities', id), { recursive: true });
+    fs.writeFileSync(path.join(world, 'entities', id, 'meta.yaml'), `id: ${id}\n${meta}\n`, 'utf-8');
+    if (body) {
+      fs.writeFileSync(path.join(world, 'entities', id, 'body.md'), `---\nbody_kind: article\n---\n${body}\n`, 'utf-8');
+    }
+  }
+  for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(world, name), text, 'utf-8');
+  return world;
+}
+
+function compileWorld(dir, world) {
+  const res = runNode(dir, 'scripts/compile-db.mjs', [], { WBK_DATA_DIR: world });
+  assert.equal(res.status, 0, res.stderr || res.stdout);
+  const db = JSON.parse(fs.readFileSync(path.join(dir, 'src/generated/db.json'), 'utf-8'));
+  return { db, get: (id) => db.entities.find((e) => e.id === id), warnings: db.warnings.join('\n') };
+}
+
+test('14. Namespaces: red links offer same-named pages from every fallback namespace, and articles take priority', () => {
+  const dir = createIsolatedCopy();
+  const worlds = [];
+  const compile = (entities, files) => {
+    const world = writeWorld(entities, files);
+    worlds.push(world);
+    return compileWorld(dir, world);
+  };
+  try {
+    const entities = {
+      both: { meta: 'name: 両方国', body: '記事。' },
+      'db-both': { meta: 'name: 両方国\nnamespace: db', body: '項目。' },
+      'db-only': { meta: 'name: 項目国\nnamespace: db\naliases: [項目国の別名]', body: '自分は [[項目国]]。' },
+      'idea-only': { meta: 'name: 項目国\nnamespace: idea', body: '案。' },
+      'memo-only': { meta: 'name: メモ国\nnamespace: memo', body: 'メモ。' },
+      'db-stub': { meta: 'name: 登録語\nnamespace: db', body: '項目。' },
+      p_article: { meta: 'name: P1', body: '[[両方国]] と [[データベース:両方国]]。' },
+      p_only: { meta: 'name: P2', body: '[[項目国]]、[[項目国|表示]]、[[項目国の別名]]。' },
+      p_alias: { meta: 'name: P3', body: '[[項目国の別名]]' },
+      p_none: { meta: 'name: P4', body: '[[どこにもない国]] [[データベース:どこにもない国]] [[案:両方国]] [[メモ国]]' },
+      p_direct: { meta: 'name: P5', body: '[[db:項目国]] [[db:項目国の別名|別名]] [[memo:メモ国]]' },
+      p_plain: { meta: 'name: P6', body: '項目国と項目国の別名と登録語。' },
+      p_stub: { meta: 'name: P7', body: '## [[登録語の略]]\n\n[[登録語]]' },
+      p_note: { meta: 'name: P8', body: '本文[^1]。\n\n[^1]: 出典は [[項目国]]' },
+    };
+    const stubs = 'stubs:\n  - { id: stub_word, name: 登録語, aliases: [登録語の略] }\n';
+    const namespaces = (dbName) => `namespaces:
+  - { id: db, name: ${dbName}, mark: DB, fallback: true }
+  - { id: idea, name: 案, fallback: true }
+  - { id: memo, name: メモ }
+`;
+    const { get, warnings } = compile(entities, { 'namespaces.yaml': namespaces('データベース'), 'stubs.yaml': stubs });
+    const html = (id) => get(id).body_html;
+    const count = (text, part) => text.split(part).length - 1;
+
+    assert.equal(get('db-only').name, 'データベース:項目国');
+    assert.equal(get('db-only').base_name, '項目国');
+
+    // An article exists: plain link only. The prefixed form still reaches the namespaced page
+    assert.ok(html('p_article').includes('/wiki/both">両方国</a> と <a'));
+    assert.ok(html('p_article').includes('/wiki/db-both">データベース:両方国</a>'));
+    assert.ok(!html('p_article').includes('stub-link'));
+
+    // No article: every link is red, and both namespaces are offered once, in the configured order
+    assert.equal(count(html('p_only'), 'class="stub-link"'), 3);
+    assert.match(html('p_only'), /<sup class="mw-ns-marks"><a [^>]*\/wiki\/db-only"[^>]*>［DB］<\/a><a [^>]*\/wiki\/idea-only"[^>]*>［案］<\/a><\/sup>/);
+    assert.equal(count(html('p_only'), 'mw-ns-marks'), 1);
+    assert.ok(html('p_alias').includes('［DB］') && !html('p_alias').includes('［案］'));
+
+    // Nothing to offer: unknown name, a prefixed name without a page, and `fallback` not enabled
+    assert.equal(count(html('p_none'), 'class="stub-link"'), 4);
+    assert.ok(!html('p_none').includes('mw-ns-marks'));
+    assert.ok(html('db-only').includes('［案］') && !html('db-only').includes('［DB］'), 'a page must not offer itself');
+
+    assert.ok(html('p_direct').includes('/wiki/db-only">データベース:項目国</a>'));
+    assert.ok(html('p_direct').includes('/wiki/db-only">別名</a>'));
+    assert.ok(html('p_direct').includes('/wiki/memo-only">メモ:メモ国</a>'));
+
+    // Plain text never links to a namespaced page by its bare name, but registered stubs offer it
+    assert.equal(count(html('p_plain'), '<a '), 2);
+    assert.ok(html('p_plain').includes('/stubs/#stub_word') && html('p_plain').includes('/wiki/db-stub"'));
+    assert.equal(count(html('p_stub'), 'mw-ns-marks'), 1);
+    assert.equal(get('p_stub').toc[0].text, '登録語の略', 'marks must not appear in the table of contents');
+    assert.ok(get('p_note').footnotes[0].html.includes('［DB］'));
+
+    const backlinks = get('db-only').body_backlinks.map((b) => b.id);
+    for (const id of ['p_only', 'p_alias', 'p_direct', 'p_note']) assert.ok(backlinks.includes(id), `backlink from ${id}`);
+    assert.ok(!backlinks.includes('p_plain'));
+
+    // A name that a namespace knows is not reported as unresolved; unknown names still are
+    assert.ok(!warnings.includes('[[項目国]]'));
+    assert.match(warnings, /"p_none" contains unresolved explicit link "\[\[どこにもない国\]\]"/);
+
+    // Renaming the namespace keeps [[db:...]] working
+    const renamed = compile(entities, { 'namespaces.yaml': namespaces('資料'), 'stubs.yaml': stubs });
+    assert.ok(renamed.get('p_direct').body_html.includes('/wiki/db-only">資料:項目国</a>'));
+
+    // Without namespaces.yaml nothing is offered, and the leftover `namespace` field is reported
+    const without = compile({ a: { meta: 'name: A', body: '[[B国]]' }, b: { meta: 'name: B\nnamespace: db', body: 'b' } });
+    assert.ok(!without.get('a').body_html.includes('mw-ns-marks'));
+    assert.equal(without.get('b').name, 'B');
+    assert.match(without.warnings, /"b" uses undefined namespace "db"/);
+
+    const invalid = compile({ a: { meta: 'name: A', body: 'a' } }, {
+      'interwiki.yaml': 'prefixes:\n  wp: { name: W, url: "https://example.org/$1" }\n',
+      'namespaces.yaml': 'namespaces:\n  - { id: wp, name: 甲 }\n  - { id: x, name: 甲 }\n  - { id: "a:b", name: 乙 }\n',
+    });
+    assert.match(invalid.warnings, /"wp" is also a prefix in data\/interwiki\.yaml/);
+    assert.match(invalid.warnings, /"甲" is already used by another namespace/);
+    assert.match(invalid.warnings, /namespaces\[2\]: "id" and "name" are required/);
+  } finally {
+    cleanupDir(dir);
+    worlds.forEach(cleanupDir);
+  }
+});
+
+test('15. Markdown source: code stays verbatim, links in footnotes, Japanese bold and URLs, table class, infobox without config', () => {
+  const dir = createIsolatedCopy();
+  let world;
+  try {
+    world = writeWorld({
+      target: { meta: 'name: ガンマ国\nregion: 北方地域', body: '本文。' },
+      page: {
+        meta: 'name: P',
+        body: `書き方は \`[[ガンマ国]]\` と \`[^1]\`。本文[^1]。閉じない \` 記号。
+
+[[ガンマ国|本物のリンク]] と別の \` 記号。
+
+\`\`\`\`
+[[ガンマ国]] [^1]
+\`\`\`
+[^1]: コード例の定義
+\`\`\`\`
+
+共和国**「第二共和国」**として、**普通の太字**と***両方***と \`**「コード」**\`。
+
+https://example.com/a_(b)を参照。（https://example.com/c）と https://example.com/d[^2]。[表示](https://example.com/日本)
+
+| A | B |
+| :--- | :--- |
+| [[ガンマ国]] | 2 |
+
+<table><tr><td>生のHTML</td></tr></table>
+
+[^1]: 出典は [[ガンマ国]] と \`[[ガンマ国]]\`
+[^2]: 二つ目`,
+      },
+    });
+    const { get, warnings } = compileWorld(dir, world);
+    const page = get('page');
+    const html = page.body_html;
+
+    assert.ok(html.includes('<code>[[ガンマ国]]</code> と <code>[^1]</code>'));
+    assert.ok(html.includes('[[ガンマ国]] [^1]\n```\n[^1]: コード例の定義'), 'a longer fence contains shorter ones');
+    assert.ok(html.includes('/wiki/target">本物のリンク</a>'), 'stray backticks in different paragraphs are not code');
+    assert.ok(!html.includes('WBKCODE') && !html.includes('WBKTOKEN'));
+
+    const note = page.footnotes[0];
+    assert.match(note.html, /^出典は <a class="wiki-link" href="[^"]*\/wiki\/target">ガンマ国<\/a> と <code>\[\[ガンマ国\]\]<\/code>$/);
+    assert.equal(note.text, '出典は [[ガンマ国]] と `[[ガンマ国]]`');
+
+    assert.ok(html.includes('共和国<strong>「第二共和国」</strong>として、<strong>普通の太字</strong>'));
+    assert.ok(html.includes('<em><strong>両方</strong></em>') && html.includes('<code>**「コード」**</code>'));
+
+    assert.match(html, /<a href="https:\/\/example\.com\/a_\(b\)"[^>]*>https:\/\/example\.com\/a_\(b\)<\/a>を参照/);
+    assert.match(html, /（<a href="https:\/\/example\.com\/c"[^>]*>https:\/\/example\.com\/c<\/a>）/);
+    assert.match(html, /<a href="https:\/\/example\.com\/d"[^>]*>https:\/\/example\.com\/d<\/a><sup class="fn-ref"/);
+    assert.match(html, /<a href="https:\/\/example\.com\/(日本|%E6%97%A5%E6%9C%AC)"[^>]*>表示<\/a>/);
+
+    assert.match(html, /<table class="wikitable">\s*<thead>/);
+    assert.match(html, /<table>\s*(<tbody>)?<tr><td>生のHTML/, 'author-written HTML tables are left alone');
+
+    // No infobox.yaml: built-in fields without a unit must not print "undefined"
+    assert.equal(get('target').infobox_rows.find((r) => r.key === 'region').formatted, '北方地域');
+    assert.equal(warnings, '');
+  } finally {
+    cleanupDir(dir);
+    if (world) cleanupDir(world);
+  }
+});
+
+// Optional: `npm test -- 3 14` runs only the tests with those numbers
+const onlyNumbers = new Set(process.argv.slice(2));
+
 let passed = 0;
 let failed = 0;
 for (const { name, fn } of registeredTests) {
+  if (onlyNumbers.size > 0 && !onlyNumbers.has(name.split('.')[0])) continue;
   const start = Date.now();
   try {
     await fn();

@@ -109,7 +109,7 @@ export function parseInfoboxConfig(rawObj, hasFile, warnings) {
   return { default: defaultFields, types };
 }
 
-function formatScalarValue(val, format, unit) {
+function formatScalarValue(val, format, unit = '') {
   if (val === null || val === undefined || val === '') return '';
   if (Array.isArray(val)) {
     const joined = val.map((v) => formatScalarValue(v, format, '')).filter(Boolean).join('、');

@@ -20,6 +20,7 @@ canonical_html_policy: scripts/html-sanitizer.mjs
 | `id` | ○ | string | URL `/wiki/<id>` および内部参照キー（全体で一意） |
 | `name` | ○ | string | 表示タイトル（自動リンクの主見出し語） |
 | `type` | — | string | 種別（例：`country`, `continent`, `landform`, `sea`, `person`, `event`, `organization` 等、自由） |
+| `namespace` | — | string | 任意：`data/namespaces.yaml` に定義した名前空間の `id`。ページ名の頭に「名前空間名:」が付き、同名の記事とは別のページになります。`name` と `aliases` には頭の語を書きません。名前や別名だけの `[[...]]` や自動リンクの行き先にはなりません（詳細は「7. その他のマスタファイルと表示設定」） |
 | `code` | — | string | 任意の整理番号（例：`C1`, `G1`, `E01`） |
 | `aliases` | — | string[] | 作中別名・略称（`link_mode: auto` 時は自動リンク対象。他エンティティと重複した場合は曖昧語として自動リンク保留＋警告） |
 | `deprecated_aliases` | — | string[] | 旧称・誤記・禁止語（`/db/` 検索逆引きのみ対象。**自動リンクには使わない**）。**※この欄は公開 HTML の検索属性に含まれます。公開してはならない抹消語や個人情報はここに入れず、公開データ自体から除外してください** |
@@ -94,6 +95,8 @@ ai_direct_edit: forbidden
 - 脚注：`[^1]` と末尾 `[^1]: 出典テキスト`
 - 文中ラベル：`data/labels.yaml` の `inline` 定義に一致する `[キーワード]` または `[キーワード: 補足]`（例：`[要検討: 詳細]`）。**コードブロック（` ``` `）・インラインコード（`` `...` ``）・Markdown リンク `[text](url)`・脚注 `[^1]`・内部リンク `[[...]]` の内部は変換されません**
 - 明示内部リンク：`[[対象]]` / `[[対象|表示名]]`（同名衝突時は `[[entity_id]]` で確定）
+- 名前空間のページ：`[[名前空間名:対象]]` または `[[名前空間のid:対象]]`（`data/namespaces.yaml` を置いた場合）
+- URL の直書き：半角の英数字と記号が続くところまでがリンクになります。日本語を含む URL は `<https://...>` か `[表示名](https://...)` で書いてください
 - インターウィキ：`[[wp:共和制]]` / `[[example_mw:ページ名|表示名]]`
 - 節ラベル：`data/labels.yaml` の `section` 定義に一致する見出し配下は、定義の `autolink: false` や `export: separate / exclude` に従って自動リンク抑止や LLM 書き出し分離が行われます
 ```
@@ -275,6 +278,17 @@ types:
 - **`data/authors.yaml`**: `authors: [{ id, display_name, former_names, match_names, role, public_profile }]`。ID・呼称の対照表（空でも可）。
 - **`data/profiles/<id>.md`**: 自己紹介記事。フロントマターに `id`, `display_name`, `role`, `namespace_label`（任意）, `links: [{ label, url }]` を記載。
 - **`data/interwiki.yaml`**: `prefixes.<key>: { name, url, permalink_url, user_url }`（`$1`=URLエンコード済みタイトル/ユーザー名、`$2`=oldid）。
+- **`data/namespaces.yaml`（任意）**: ページの名前空間を定義します。未配置時は、名前空間の機能は働きません。
+  ```yaml
+  namespaces:
+    - { id: db, name: データベース, mark: DB, fallback: true }
+    - { id: idea, name: アイディア, fallback: true }
+  ```
+  - `id`: 変えない内部名。`meta.yaml` の `namespace` に書きます。`[[db:対象]]` は `name` を後で変えても通じます
+  - `name`: ページ名の頭に付く語（例：`データベース:対象`）
+  - `mark`: 赤リンクに添える印（省略時は `name`）
+  - `fallback`: `true` にすると、`[[対象]]` の記事がないとき、赤リンクの横に同じ名前（または別名）のページへのリンクを印で添えます。複数の名前空間で見つかれば、上に書いた順にすべて並べます。同じページへの印は、1つの記事の中で最初の1回だけ付きます。`data/stubs.yaml` に登録した語にも付きます
+  - 記事ができれば、`[[対象]]` は自動的に記事への普通のリンクになります
 - **`data/navigation.yaml`（任意）**: サイドバーの項目・グループ分け・順番を自由に定義できます。未配置時は標準サイドバーに自動フォールバックします。
   ```yaml
   sidebar:

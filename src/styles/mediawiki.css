@@ -101,6 +101,12 @@ a.stub-link:hover {
   text-decoration: underline;
 }
 
+/* Pages offered next to a red link (data/namespaces.yaml) */
+.mw-ns-marks {
+  font-size: 0.72em;
+  white-space: nowrap;
+}
+
 tr.stub-row:target td {
   background: #fff8db;
 }

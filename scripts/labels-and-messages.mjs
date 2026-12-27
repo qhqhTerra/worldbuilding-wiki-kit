@@ -365,9 +365,8 @@ export function matchSectionLabels(headingPlainText, sectionRules) {
 }
 
 /**
- * Extract inline labels ([Keyword] / [Keyword: detail]) while strictly ignoring:
- * - Fenced code blocks (```...``` and ~~~...~~~)
- * - Inline code spans (`...`)
+ * Extract inline labels ([Keyword] / [Keyword: detail]). Expects code to be masked (see markdown-source.mjs).
+ * Strictly ignores:
  * - Markdown links [text](url)
  * - Footnotes [^id]
  * - Wiki links [[target]]
@@ -378,28 +377,6 @@ export function extractInlineLabels(mdBody, labelsConfig, placeholders) {
     return { md: mdBody || '', inlineItems: [] };
   }
 
-  // 1. Temporarily mask fenced code blocks and inline code spans so labels inside code are NEVER converted
-  const codeMasks = [];
-  function maskCode(str) {
-    return str
-      .replace(/(^|\n)(```|~~~)[^\n]*\n[\s\S]*?\n\2[ \t]*(?=\n|$)/g, (m) => {
-        const tok = `@@WBKCODE${codeMasks.length}@@`;
-        codeMasks.push(m);
-        return tok;
-      })
-      .replace(/(`+)([\s\S]*?)\1/g, (m) => {
-        const tok = `@@WBKCODE${codeMasks.length}@@`;
-        codeMasks.push(m);
-        return tok;
-      });
-  }
-  function unmaskCode(str) {
-    return str.replace(/@@WBKCODE(\d+)@@/g, (full, idx) =>
-      codeMasks[Number(idx)] !== undefined ? codeMasks[Number(idx)] : full
-    );
-  }
-
-  const masked = maskCode(mdBody);
   const sortedKeywords = [...rules]
     .sort((a, b) => b.keyword.length - a.keyword.length)
     .map((r) => escapeRegex(r.keyword));
@@ -409,7 +386,7 @@ export function extractInlineLabels(mdBody, labelsConfig, placeholders) {
   );
 
   const inlineItems = [];
-  const replaced = masked.replace(pattern, (full, rawKeyword, rawDetail) => {
+  const replaced = mdBody.replace(pattern, (full, rawKeyword, rawDetail) => {
     const rule = labelsConfig.inlineMap.get(rawKeyword);
     if (!rule) return full;
     const cleanDetail = (rawDetail || '').trim();
@@ -439,5 +416,5 @@ export function extractInlineLabels(mdBody, labelsConfig, placeholders) {
     return token;
   });
 
-  return { md: unmaskCode(replaced), inlineItems };
+  return { md: replaced, inlineItems };
 }
