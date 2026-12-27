@@ -1379,6 +1379,40 @@ test('12. LLM Bundles: footnote definitions follow the sections that use them', 
   }
 });
 
+test('13. LLM Bundles: footnote syntax inside code stays verbatim, and sources cited by other sources are kept', () => {
+  const dir = createIsolatedCopy();
+  const world = fs.mkdtempSync(path.join(os.tmpdir(), 'wbk-fncode-'));
+  try {
+    const writeEntity = (id, lines) => {
+      fs.mkdirSync(path.join(world, 'entities', id), { recursive: true });
+      fs.writeFileSync(path.join(world, 'entities', id, 'meta.yaml'), `id: ${id}\nname: ${id}\n`, 'utf-8');
+      fs.writeFileSync(path.join(world, 'entities', id, 'body.md'), ['---', 'body_kind: article', '---', ...lines, ''].join('\n'), 'utf-8');
+    };
+    const example = ['書き方は `[^1]`。', '', '```', '[^1]: コード例の定義', '```'];
+    const source = ['', '[^1]: 本物の出典'];
+    writeEntity('code_split', ['## 概要', '本文[^1]。', ...example, '## 旧設定', '旧。', ...source]);
+    writeEntity('code_plain', ['## 概要', '本文[^1]。', ...example, ...source]);
+    writeEntity('nested', ['## 概要', '本文[^1]。', '## 旧設定', '旧。', '', '[^1]: 親の出典。[^2]も参照', '[^2]: 孫の出典']);
+    fs.writeFileSync(path.join(world, 'labels.yaml'), 'section:\n  old: { match: [旧設定], export: exclude }\n', 'utf-8');
+
+    const res = runNode(dir, 'scripts/compile-db.mjs', [], { WBK_DATA_DIR: world });
+    assert.equal(res.status, 0, res.stderr || res.stdout);
+    const allMain = fs.readFileSync(path.join(dir, 'public/bundles/all-main.md'), 'utf-8');
+
+    for (const id of ['code_split', 'code_plain']) {
+      assert.ok(
+        allMain.includes(`本文[^${id}-1]。\n${example.join('\n')}`),
+        `${id}: footnote syntax shown inside code must stay verbatim`
+      );
+      assert.equal(allMain.split(`[^${id}-1]: 本物の出典`).length - 1, 1, `${id}: the real source is kept once`);
+    }
+    assert.ok(allMain.includes('[^nested-1]: 親の出典。[^nested-2]も参照\n[^nested-2]: 孫の出典'), 'sources cited by other sources are kept');
+  } finally {
+    cleanupDir(dir);
+    cleanupDir(world);
+  }
+});
+
 let passed = 0;
 let failed = 0;
 for (const { name, fn } of registeredTests) {
