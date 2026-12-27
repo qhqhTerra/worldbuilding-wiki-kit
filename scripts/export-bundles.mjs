@@ -109,6 +109,39 @@ function namespaceFootnotes(bodyMd, entityId) {
   });
 }
 
+/**
+ * Split a body by section `export`, re-attaching footnote definitions to the parts that reference them.
+ * Definitions usually sit at the end of the body, so they would otherwise follow the last section only.
+ * Bodies without separated / excluded sections are returned unchanged.
+ */
+function splitBodyWithFootnotes(bodyMd, sectionRules) {
+  const normalized = bodyMd.replace(/\r\n/g, '\n');
+  const plain = splitBodyBySectionExport(normalized, sectionRules);
+  if (plain.separateSections.length === 0 && plain.mainMd === normalized.trim()) {
+    return { mainMd: plain.mainMd, separateMd: '' };
+  }
+
+  const definitions = new Map();
+  const bodyLines = [];
+  for (const line of normalized.split('\n')) {
+    const defMatch = line.match(/^\[\^([^\]]+)\]:/);
+    if (defMatch) definitions.set(defMatch[1].trim(), line);
+    else bodyLines.push(line);
+  }
+
+  function attachDefinitions(md) {
+    const usedKeys = new Set(Array.from(md.matchAll(/\[\^([^\]]+)\]/g), (m) => m[1].trim()));
+    const used = Array.from(definitions).filter(([key]) => usedKeys.has(key)).map(([, line]) => line);
+    return used.length > 0 ? `${md}\n\n${used.join('\n')}` : md;
+  }
+
+  const { mainMd, separateSections } = splitBodyBySectionExport(bodyLines.join('\n'), sectionRules);
+  return {
+    mainMd: attachDefinitions(mainMd),
+    separateMd: attachDefinitions(separateSections.map((s) => s.md).join('\n\n')),
+  };
+}
+
 function makeBundleSlug(raw, usedSlugs) {
   const trimmed = String(raw || '').trim() || 'uncategorized';
   let slug = trimmed
@@ -176,7 +209,7 @@ export function writeExportBundles({ entities, sectionRules, outputDir, siteName
     }
 
     // pageExport === 'main'
-    const { mainMd, separateSections } = splitBodyBySectionExport(fullBody, sectionRules);
+    const { mainMd, separateMd } = splitBodyWithFootnotes(fullBody, sectionRules);
     const block = renderEntityMarkdownBlock(e, mainMd);
     mainBlocks.push(block);
 
@@ -188,9 +221,8 @@ export function writeExportBundles({ entities, sectionRules, outputDir, siteName
     if (!typeMap.has(typeKey)) typeMap.set(typeKey, []);
     typeMap.get(typeKey).push(block);
 
-    if (separateSections.length > 0) {
-      const sepText = separateSections.map((s) => s.md).join('\n\n');
-      separateBlocks.push(renderEntityMarkdownBlock(e, sepText));
+    if (separateMd) {
+      separateBlocks.push(renderEntityMarkdownBlock(e, separateMd));
     }
   }
 
