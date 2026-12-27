@@ -1271,6 +1271,69 @@ export default siteConfig;
   }
 });
 
+test('11. LLM Bundles: section export applies to ##/### only, and footnotes stay distinct across entities', () => {
+  const dir = createIsolatedCopy();
+  const world = fs.mkdtempSync(path.join(os.tmpdir(), 'wbk-bundle-'));
+  try {
+    const writeEntity = (id, name, body) => {
+      fs.mkdirSync(path.join(world, 'entities', id), { recursive: true });
+      fs.writeFileSync(path.join(world, 'entities', id, 'meta.yaml'), `id: ${id}\nname: ${name}\ntype: country\n`, 'utf-8');
+      fs.writeFileSync(path.join(world, 'entities', id, 'body.md'), `---\nbody_kind: article\n---\n${body}`, 'utf-8');
+    };
+    writeEntity('land_a', '甲国', '## 概要\n甲の本文[^1]、再掲[^1]。未定義[^zz]。\n\n[^1]: 甲の出典\n');
+    writeEntity(
+      'land_b',
+      '乙国',
+      [
+        '## 概要',
+        '乙の本文[^1]。',
+        '#### 旧設定の扱い',
+        '小見出し配下の現行文。',
+        '### 旧設定',
+        '除外される文。',
+        '#### 補足',
+        '除外節の小見出し配下の文。',
+        '### 現在',
+        '現在の文。',
+        '',
+        '[^1]: 乙の出典',
+        '',
+      ].join('\n')
+    );
+    fs.writeFileSync(
+      path.join(world, 'labels.yaml'),
+      'section:\n  old: { match: [旧設定], text: 旧設定, autolink: false, export: exclude }\n',
+      'utf-8'
+    );
+
+    const res = runNode(dir, 'scripts/compile-db.mjs', [], { WBK_DATA_DIR: world });
+    assert.equal(res.status, 0, res.stderr || res.stdout);
+
+    for (const rel of ['all-main.md', 'by-type/country.md']) {
+      const md = fs.readFileSync(path.join(dir, 'public/bundles', rel), 'utf-8');
+      // Section labels are defined for ## / ### headings only (guides/LABELS_AND_MESSAGES_CARD.md)
+      assert.ok(md.includes('小見出し配下の現行文。'), `${rel}: #### headings must not trigger section export`);
+      assert.ok(!md.includes('除外される文。'), `${rel}: ### excluded section must be dropped`);
+      assert.ok(!md.includes('除外節の小見出し配下の文。'), `${rel}: #### inside an excluded section stays excluded`);
+      assert.ok(md.includes('現在の文。'), `${rel}: next ### section must resume main output`);
+
+      assert.ok(md.includes('甲の本文[^land_a-1]、再掲[^land_a-1]。未定義[^zz]。'));
+      assert.ok(md.includes('[^land_a-1]: 甲の出典'));
+      assert.ok(md.includes('乙の本文[^land_b-1]。'));
+      assert.ok(md.includes('[^land_b-1]: 乙の出典'));
+      const defs = md.match(/^\[\^[^\]]+\]:/gm) || [];
+      assert.equal(new Set(defs).size, defs.length, `${rel}: footnote definitions must be unique`);
+    }
+
+    // Source text exposed through JSON stays verbatim
+    const api = JSON.parse(fs.readFileSync(path.join(dir, 'public/api/wiki/land_a.json'), 'utf-8'));
+    assert.ok(api.layers.human_body.content_md.includes('[^1]: 甲の出典'));
+  } finally {
+    cleanupDir(dir);
+    cleanupDir(world);
+  }
+});
+
 let passed = 0;
 let failed = 0;
 for (const { name, fn } of registeredTests) {

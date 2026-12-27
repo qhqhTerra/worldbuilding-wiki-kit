@@ -3,7 +3,6 @@ role: human_canonical_body
 body_kind: article
 canonical: true
 ai_direct_edit: forbidden
-license: CC-BY-SA-4.0
 ---
 **中央海**は、西のアルファ大陸と東のベータ大陸の間に挟まれた海である。
 

@@ -259,7 +259,6 @@ function main() {
       'canonical: true',
       'ai_direct_edit: forbidden',
       'import_status: raw_wikitext',
-      'license: CC-BY-SA-4.0',
       '---',
       latestText.trim(),
       '',

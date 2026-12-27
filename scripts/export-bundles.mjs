@@ -17,7 +17,8 @@ import { matchSectionLabels, mostStrictExport } from './labels-and-messages.mjs'
 
 /**
  * Split a Markdown body according to section label `export` switches (main / separate / exclude).
- * Respects fenced code blocks and heading hierarchy (same scoping as section auto-link exclusion).
+ * Section labels apply to ## / ### headings only (same scoping as section auto-link exclusion).
+ * Respects fenced code blocks and heading hierarchy.
  */
 export function splitBodyBySectionExport(bodyMd, sectionRules) {
   if (!bodyMd) return { mainMd: '', separateSections: [] };
@@ -56,7 +57,7 @@ export function splitBodyBySectionExport(bodyMd, sectionRules) {
     }
 
     if (!inCodeFence) {
-      const headingMatch = line.match(/^(#{2,6})\s+(.+?)\s*$/);
+      const headingMatch = line.match(/^(#{2,3})\s+(.+?)\s*$/);
       if (headingMatch) {
         const level = headingMatch[1].length;
         const headingText = headingMatch[2].trim();
@@ -93,6 +94,19 @@ export function splitBodyBySectionExport(bodyMd, sectionRules) {
     mainMd: mainLines.join('\n').trim(),
     separateSections,
   };
+}
+
+/**
+ * Prefix defined footnote keys with the entity id (`[^1]` -> `[^alphania-1]`) so that footnotes
+ * from different entities stay distinct when bodies are concatenated into one bundle file.
+ */
+function namespaceFootnotes(bodyMd, entityId) {
+  const definedKeys = new Set(Array.from(bodyMd.matchAll(/^\[\^([^\]]+)\]:/gm), (m) => m[1].trim()));
+  if (definedKeys.size === 0) return bodyMd;
+  return bodyMd.replace(/\[\^([^\]]+)\]/g, (full, rawKey) => {
+    const key = rawKey.trim();
+    return definedKeys.has(key) ? `[^${entityId}-${key}]` : full;
+  });
 }
 
 function makeBundleSlug(raw, usedSlugs) {
@@ -154,14 +168,15 @@ export function writeExportBundles({ entities, sectionRules, outputDir, siteName
     const pageExport = e.export_mode || 'main';
     if (pageExport === 'exclude') continue;
 
+    const fullBody = namespaceFootnotes(e.body_md || '', e.id);
+
     if (pageExport === 'separate') {
-      const fullBody = e.body_md || '';
       separateBlocks.push(renderEntityMarkdownBlock(e, fullBody));
       continue;
     }
 
     // pageExport === 'main'
-    const { mainMd, separateSections } = splitBodyBySectionExport(e.body_md || '', sectionRules);
+    const { mainMd, separateSections } = splitBodyBySectionExport(fullBody, sectionRules);
     const block = renderEntityMarkdownBlock(e, mainMd);
     mainBlocks.push(block);
 
