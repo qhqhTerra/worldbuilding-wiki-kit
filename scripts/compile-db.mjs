@@ -459,6 +459,7 @@ function resolveCommonsImagesInMarkdown(mdBody, allowWikimediaCommons, placehold
  */
 function resolveLocalImagesAndFigures(htmlStr, entity, mediaRegistry, contextLabel) {
   if (!htmlStr) return '';
+  const pageBySrc = new Map(); // escaped src -> image page URL (only when pages.images is on)
 
   // 1. Rewrite local <img src="..."> to resolved public/media/ URLs and track usage
   let out = htmlStr.replace(/<img\b([^>]*)>/gi, (full, rawAttrs) => {
@@ -479,6 +480,7 @@ function resolveLocalImagesAndFigures(htmlStr, entity, mediaRegistry, contextLab
       }
     }
 
+    if (rec.page_url) pageBySrc.set(escapeHtml(rec.public_url), rec.page_url);
     let updatedAttrs = rawAttrs
       .replace(/\s*\/\s*$/, '')
       .replace(/\bsrc=(?:"[^"]*"|'[^']*')/i, `src="${escapeHtml(rec.public_url)}"`);
@@ -497,7 +499,31 @@ function resolveLocalImagesAndFigures(htmlStr, entity, mediaRegistry, contextLab
     return `<figure class="mw-thumb">${cleanImg}<figcaption>${escapeHtml(caption)}</figcaption></figure>`;
   });
 
+  // 3. Link each image to its own page, except images the author already put inside a link
+  if (pageBySrc.size > 0) {
+    let insideLink = false;
+    out = out.replace(/<a\b[^>]*>|<\/a>|<img\b[^>]*>/gi, (tag) => {
+      if (/^<a\b/i.test(tag)) insideLink = true;
+      else if (/^<\/a/i.test(tag)) insideLink = false;
+      else if (!insideLink) {
+        const pageUrl = pageBySrc.get(tag.match(/\bsrc="([^"]*)"/i)?.[1]);
+        if (pageUrl) return `<a class="mw-image-link" href="${escapeHtml(pageUrl)}">${tag}</a>`;
+      }
+      return tag;
+    });
+  }
+
   return out;
+}
+
+/** Store where an image came from: a URL becomes a link, other text is shown as written. */
+function setMediaSource(rec, rawSource, contextLabel, warnings) {
+  const value = String(rawSource).trim();
+  const safeUrl = sanitizeHref(value);
+  if (safeUrl) rec.source = safeUrl;
+  else if (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(value)) {
+    warnings.push(`[WARN] ${contextLabel} has rejected unsafe source URL "${value}".`);
+  } else rec.source_text = value;
 }
 
 /**
@@ -909,6 +935,7 @@ async function main() {
     publicDir: PUBLIC_DIR,
     basePrefix,
     warnings,
+    imagePages: Boolean(config.pages.images),
   });
 
   // Load optional shared media credits: data/media.yaml
@@ -922,11 +949,7 @@ async function main() {
     if (m.author) rec.author = String(m.author);
     if (m.license) rec.license = String(m.license);
     if (m.description) rec.description = String(m.description);
-    if (m.source) {
-      const safeSrc = sanitizeHref(m.source);
-      if (safeSrc) rec.source = safeSrc;
-      else warnings.push(`[WARN] data/media.yaml entry "${m.file}" has rejected unsafe source URL "${m.source}".`);
-    }
+    if (m.source) setMediaSource(rec, m.source, `data/media.yaml entry "${m.file}"`, warnings);
   }
 
   // 1. Authors registry + optional self-submitted profiles
@@ -1701,11 +1724,7 @@ async function main() {
       if (m.author && !rec.author) rec.author = String(m.author);
       if (m.license && !rec.license) rec.license = String(m.license);
       if (m.description && !rec.description) rec.description = String(m.description);
-      if (m.source && !rec.source) {
-        const safeSrc = sanitizeHref(m.source);
-        if (safeSrc) rec.source = safeSrc;
-        else warnings.push(`[WARN] ${metaCtx}: media "${m.file}" has rejected unsafe source URL "${m.source}".`);
-      }
+      if (m.source && !rec.source && !rec.source_text) setMediaSource(rec, m.source, `${metaCtx}: media "${m.file}"`, warnings);
       if (!rec.used_in.some((u) => u.id === e.id)) {
         rec.used_in.push({ id: e.id, name: e.name });
       }
@@ -1765,6 +1784,7 @@ async function main() {
         kind: 'local',
         url: rec.public_url,
         media_id: rec.id,
+        page_url: rec.page_url || '',
         alt,
         caption,
         author_label: rec.author_label || '',

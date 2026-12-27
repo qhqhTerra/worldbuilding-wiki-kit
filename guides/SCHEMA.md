@@ -154,8 +154,13 @@ ai_direct_edit: forbidden
   - MediaWiki 風の右寄せ・中央寄せ等を明示したい場合は、許可された固定クラス付き `<figure class="mw-thumb mw-thumb-right"><img src="./flag.png" alt="視覚説明"><figcaption>キャプション</figcaption></figure>` を使います。
 - **任意クレジットと一括一覧（`/media/`）**：
   - 共有画像は `data/media.yaml`（`media: [{ file, title, author, license, source, description }]`）、記事固有画像は各 `meta.yaml` の `media:` 配列へ任意記載できます（未記載でも表示可）。
+  - `source` には、URLのほか、「〇〇さんの投稿（2026年12月）」のような文も書けます。URLはリンクになり、文はそのまま表示されます。
   - 全画像は `/media/` 一覧ページ（`pages.media` で切替可）および `public/media-report.md` へ自動集計され、作者リンク・使用記事逆引き・GitHub ファイル履歴リンクが付与されます。
-  - ※ 個別に長文解説・カテゴリ・編集履歴を持たせたい大作地図や国旗などは、専用の `File:` 名前空間を作らず、通常のエンティティ（`data/entities/<id>/`）として自由に記事化してください。
+- **画像ごとのページ（`/image/...`）**：`site.config.mjs` の `pages.images` を `true` にすると作られ、本文と Infobox の画像をクリックして開けるようになります（既定 `false`）。
+  - 大きな画像、作者、出典、ライセンス、使用しているページを自動で表示します。本文を書く場所はありません。
+  - 作者が自分でリンクを付けた画像（`[![代替](./a.png)](https://...)`）は、そのリンクのままになります。
+  - ※ 個別に長文解説・カテゴリ・編集履歴を持たせたい大作地図や国旗などは、専用の `File:` 名前空間を作らず、通常のエンティティ（`data/entities/<id>/`）として自由に記事化してください。記事の先頭に `<figure class="mw-thumb mw-thumb-wide"><img src="/media/map.png" alt="視覚説明"><figcaption>キャプション</figcaption></figure>` と書くと、横幅いっぱいに表示されます。
+- **差し替えと、別の版**：同じ画像の描き直しは、同じファイル名で上書きします。使っている全ページが新しくなり、前の版は GitHub の変更履歴で見られます。作中の別の時代の地図や国旗は、別のファイル名にします（例：`flag_1900.png`）。上書きすると、過去を扱う記事の画像まで変わってしまいます。
 
 ### 4.2 Wikimedia Commons の雰囲気画像（案A-2・運用規範）
 
@@ -336,7 +341,7 @@ types:
 - **`site.config.mjs`**:
   - `siteUrl` / `basePath`: 独自ドメイン・サブパス公開時の明示上書き（未指定時は自動算出）
   - `repositoryBranch`: GitHub 変更履歴リンクの対象ブランチ（既定 `'main'`）
-  - `pages`: `{ database, categories, stubs, media, labels, openIssues, recent, rss }` の生成オン／オフ切替（`openIssues` は既定 `false`、`labels` は既定 `true`）
+  - `pages`: `{ database, categories, stubs, media, images, labels, openIssues, recent, rss }` の生成オン／オフ切替（`images` と `openIssues` は既定 `false`、`labels` は既定 `true`）
   - `homepage`: `{ showStatistics, statistics, showSearch, groupBy }`（トップページの統計表示・検索欄・一覧を分ける項目。`groupBy` は `region` / `type` / `era`、空なら分けない）
   - `sortLocale`: ページ名の並べ順に使う言語（既定 `'ja'`）
   - `database`: `{ defaultSort, filters }`（`/db/` の初期ソート・フィルタ構成。ラベル絞り込みは `page_label`、`canon_level` もエイリアスとして利用可）

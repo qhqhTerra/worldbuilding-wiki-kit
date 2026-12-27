@@ -1641,7 +1641,9 @@ edit_history: [{ date: "2026-01-02", editor: someone, recorded_by: helper, summa
     worlds.push(all);
     fs.writeFileSync(path.join(all, 'entities/sheet/body.md'), '---\nbody_kind: factsheet\n---\n項目\n', 'utf-8');
     fs.writeFileSync(path.join(all, 'entities/full/ai_summary.md'), '要約\n', 'utf-8');
-    let html = build(all, "noindexTestMode: true, pages: { openIssues: true }, homepage: { showSearch: true, groupBy: 'region' }");
+    fs.mkdirSync(path.join(all, 'media'));
+    fs.writeFileSync(path.join(all, 'media/a.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>', 'utf-8');
+    let html = build(all, "noindexTestMode: true, repositoryUrl: 'https://example.org/r', pages: { openIssues: true, images: true }, homepage: { showSearch: true, groupBy: 'region' }");
     const missing = Object.keys(DEFAULT_MESSAGES).filter(
       (k) => k !== 'header.notice.public' && !html.includes(`&lt;&lt;${k}&gt;&gt;`) && !html.includes(`<<${k}>>`)
     );
@@ -1839,6 +1841,72 @@ test('18. Sorting: mixed scripts, sort_key readings, namespaces, sortLocale, DEF
   } finally {
     cleanupDir(dir);
     worlds.forEach(cleanupDir);
+  }
+});
+
+test('19. Image pages: off by default, clickable images, unique ids for non-ASCII names, and plain-text sources', () => {
+  const dir = createIsolatedCopy();
+  const world = fs.mkdtempSync(path.join(os.tmpdir(), 'wbk-img-'));
+  try {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#c00"/></svg>';
+    const put = (rel, content) => {
+      fs.mkdirSync(path.dirname(path.join(world, rel)), { recursive: true });
+      fs.writeFileSync(path.join(world, rel), content, 'utf-8');
+    };
+    for (const name of ['北の旗.svg', '南の旗.svg', 'a b.svg', 'a_b.svg']) put(`media/${name}`, svg);
+    put('media.yaml', `media:
+  - { file: 北の旗.svg, title: 北の国旗, author: 甲, source: 甲さんの投稿（2026年12月） }
+  - { file: 南の旗.svg, source: "https://example.org/south" }
+  - { file: a_b.svg, source: "javascript:alert(1)" }
+`);
+    put('entities/north/meta.yaml', 'id: north\nname: 北国\ninfobox_images: [{ file: /media/南の旗.svg, alt: 南 }]\n');
+    put('entities/north/body.md', `---
+body_kind: article
+---
+![旗](/media/北の旗.svg "国旗")
+
+<figure class="mw-thumb mw-thumb-wide"><img src="/media/南の旗.svg" alt="南"><figcaption>広い</figcaption></figure>
+
+[![自分のリンク](/media/北の旗.svg)](https://example.org/own)
+`);
+    const config = path.join(dir, 'test.config.mjs');
+    const env = { WBK_DATA_DIR: world, WBK_SITE_CONFIG: config };
+    const compile = (pages) => {
+      fs.writeFileSync(config, `export const siteConfig = { siteName: 'T', basePath: '/w', pages: ${pages} };\n`, 'utf-8');
+      const res = runNode(dir, 'scripts/compile-db.mjs', [], env);
+      assert.equal(res.status, 0, res.stderr || res.stdout);
+      return JSON.parse(fs.readFileSync(path.join(dir, 'src/generated/db.json'), 'utf-8'));
+    };
+
+    const off = compile('{}');
+    assert.ok(!off.entities[0].body_html.includes('mw-image-link'), 'images are not linked unless pages.images is on');
+    assert.ok(off.media.every((m) => m.page_url === ''));
+
+    const on = compile('{ images: true, media: false }');
+    assert.equal(new Set(on.media.map((m) => m.id)).size, 4, 'every image has its own id');
+    const north = on.media.find((m) => m.file_rel === '北の旗.svg');
+    const south = on.media.find((m) => m.file_rel === '南の旗.svg');
+    assert.equal(north.page_slug, '北の旗_svg');
+    assert.equal(north.source_text, '甲さんの投稿（2026年12月）');
+    assert.equal(south.source, 'https://example.org/south');
+    const unsafe = on.media.find((m) => m.file_rel === 'a_b.svg');
+    assert.ok(!unsafe.source && !unsafe.source_text);
+    assert.match(on.warnings.join('\n'), /rejected unsafe source URL "javascript:alert\(1\)"/);
+
+    const html = on.entities[0].body_html;
+    assert.ok(html.includes(`<figure class="mw-thumb"><a class="mw-image-link" href="${north.page_url}"><img `));
+    assert.ok(html.includes(`<figure class="mw-thumb mw-thumb-wide"><a class="mw-image-link" href="${south.page_url}"><img `));
+    assert.match(html, /<a href="https:\/\/example\.org\/own"[^>]*><img /, 'an image the author linked keeps that link');
+
+    const built = runNode(dir, 'node_modules/astro/astro.js', ['build'], env);
+    assert.equal(built.status, 0, built.stderr || built.stdout);
+    const page = fs.readFileSync(path.join(dir, 'dist/image/北の旗_svg/index.html'), 'utf-8');
+    for (const part of ['北の国旗', '甲さんの投稿（2026年12月）', 'href="/w/wiki/north"', `src="${north.public_url}"`]) assert.ok(page.includes(part), part);
+    const article = fs.readFileSync(path.join(dir, 'dist/wiki/north/index.html'), 'utf-8');
+    assert.equal(article.split(`href="${south.page_url}"`).length - 1, 3, 'linked from the Infobox, the body, and the credit list');
+  } finally {
+    cleanupDir(dir);
+    cleanupDir(world);
   }
 });
 

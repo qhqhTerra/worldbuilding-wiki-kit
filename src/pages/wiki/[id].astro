@@ -205,8 +205,8 @@ const repoHistoryUrl = config.repositoryUrl
               </>
             ) : (
               <>
-                {config.pages.media && img.media_id ? (
-                  <a href={`${base}/media/#${img.media_id}`}>
+                {img.page_url || (config.pages.media && img.media_id) ? (
+                  <a href={img.page_url || `${base}/media/#${img.media_id}`}>
                     <img src={img.url} alt={img.alt || ''} loading="lazy" />
                   </a>
                 ) : (
@@ -648,8 +648,8 @@ const repoHistoryUrl = config.repositoryUrl
         <ul style="margin:0.2rem 0 0; padding-left:1.25rem;">
           {usedMediaItems.map((m) => (
             <li>
-              {config.pages.media ? (
-                <a href={`${base}/media/#${m.id}`}>{m.title || m.file_rel}</a>
+              {m.page_url || config.pages.media ? (
+                <a href={m.page_url || `${base}/media/#${m.id}`}>{m.title || m.file_rel}</a>
               ) : (
                 <span>{m.title || m.file_rel}</span>
               )}
@@ -658,6 +658,7 @@ const repoHistoryUrl = config.repositoryUrl
               {m.source && (
                 <> — <a href={m.source} rel="noopener noreferrer">出典 ↗</a></>
               )}
+              {m.source_text && <> — 出典: {m.source_text}</>}
             </li>
           ))}
         </ul>

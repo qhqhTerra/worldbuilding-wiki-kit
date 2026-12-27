@@ -1,0 +1,63 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import db from '../../generated/db.json';
+import { text } from '../../lib/messages.mjs';
+
+export function getStaticPaths() {
+  return (db.media || [])
+    .filter((m) => m.page_url)
+    .map((m) => ({ params: { slug: m.page_slug }, props: { image: m } }));
+}
+
+const { image } = Astro.props;
+const config = db.config;
+const base = db.base_prefix || '';
+const title = image.title || image.file_rel.split('/').pop();
+const empty = text('image.empty_value');
+const historyUrl = config.repositoryUrl
+  ? `${config.repositoryUrl}/commits/${config.repositoryBranch || 'main'}/${image.repo_rel}`
+  : '';
+---
+<BaseLayout title={title} activeTab="media">
+  <h1>{title}</h1>
+  <p class="mw-site-sub">{config.siteName} より ｜ {text('image.page_label')}</p>
+
+  <a href={image.public_url}><img class="mw-image-full" src={image.public_url} alt={image.description || title} /></a>
+  <p><a href={image.public_url}>{text('image.original_label')}</a></p>
+  {image.description && <p>{image.description}</p>}
+
+  <table class="wikitable">
+    <tbody>
+      <tr>
+        <th scope="row">{text('image.author_label')}</th>
+        <td>
+          {image.author_has_profile && image.author_id
+            ? <a href={`${base}/authors/${image.author_id}`}>{image.author_label}</a>
+            : image.author_label || empty}
+        </td>
+      </tr>
+      <tr>
+        <th scope="row">{text('image.source_label')}</th>
+        <td>{image.source ? <a href={image.source} rel="noopener noreferrer">{image.source}</a> : image.source_text || empty}</td>
+      </tr>
+      <tr>
+        <th scope="row">{text('image.license_label')}</th>
+        <td>{image.license || empty}</td>
+      </tr>
+      <tr>
+        <th scope="row">{text('image.used_in_label')}</th>
+        <td>
+          {image.used_in.length > 0
+            ? image.used_in.map((u) => <div><a class="wiki-link" href={`${base}/wiki/${u.id}`}>{u.name}</a></div>)
+            : '—'}
+        </td>
+      </tr>
+      {historyUrl && (
+        <tr>
+          <th scope="row">{text('image.history_label')}</th>
+          <td><a href={historyUrl} rel="noopener noreferrer">GitHub ↗</a></td>
+        </tr>
+      )}
+    </tbody>
+  </table>
+</BaseLayout>

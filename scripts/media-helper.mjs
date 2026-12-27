@@ -116,7 +116,7 @@ export function encodePathSegments(posixPath) {
 export function makeMediaAnchorId(key) {
   const clean = String(key || '')
     .replace(/^\/+/, '')
-    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+    .replace(/[^\p{L}\p{M}\p{N}_-]+/gu, '_')
     .replace(/_+/g, '_')
     .replace(/^_+|_+$/g, '');
   return `media_${clean || 'item'}`;
@@ -147,7 +147,7 @@ function walkImagesRecursive(rootDir, currentDir = rootDir, acc = []) {
  * Clean public/media/ and copy all safe image files from data/media/ and data/entities/<folder>/.
  * Returns registries for exact & case-insensitive lookup plus media index items.
  */
-export function collectAndCopyMedia({ dataDir, entitiesDir, publicDir, basePrefix, warnings }) {
+export function collectAndCopyMedia({ dataDir, entitiesDir, publicDir, basePrefix, warnings, imagePages = false }) {
   const publicMediaDir = path.join(publicDir, 'media');
   if (fs.existsSync(publicMediaDir)) {
     fs.rmSync(publicMediaDir, { recursive: true, force: true });
@@ -159,6 +159,16 @@ export function collectAndCopyMedia({ dataDir, entitiesDir, publicDir, basePrefi
   const entityExact = new Map(); // `${folder}/${relPosix}` -> record
   const entityLower = new Map(); // lower -> `${folder}/${relPosix}`
   const allRecords = [];
+  const usedIds = new Set();
+
+  /** Different files can reduce to the same id ("a b.png" and "a_b.png"), so number the later ones. */
+  function makeUniqueId(publicRel) {
+    const first = makeMediaAnchorId(publicRel);
+    let id = first;
+    for (let n = 2; usedIds.has(id); n += 1) id = `${first}_${n}`;
+    usedIds.add(id);
+    return id;
+  }
 
   function tryCopyRecord({ srcFull, destFull, publicRel, repoRel, scope, entityFolder, fileRel }) {
     const ext = path.extname(srcFull).toLowerCase();
@@ -175,8 +185,12 @@ export function collectAndCopyMedia({ dataDir, entitiesDir, publicDir, basePrefi
     fs.mkdirSync(path.dirname(destFull), { recursive: true });
     fs.copyFileSync(srcFull, destFull);
 
+    const id = makeUniqueId(publicRel);
+    const pageSlug = id.replace(/^media_media_/, '');
     const record = {
-      id: makeMediaAnchorId(publicRel),
+      id,
+      page_slug: pageSlug,
+      page_url: imagePages ? `${basePrefix}/image/${encodeURIComponent(pageSlug)}` : '',
       scope, // 'shared' | 'entity'
       entity_folder: entityFolder || null,
       file_rel: fileRel,
@@ -187,7 +201,8 @@ export function collectAndCopyMedia({ dataDir, entitiesDir, publicDir, basePrefi
       title: '',
       author: '',
       license: '',
-      source: '',
+      source: '', // URL
+      source_text: '', // plain text, when the source is not a URL
       description: '',
       used_in: [],
     };

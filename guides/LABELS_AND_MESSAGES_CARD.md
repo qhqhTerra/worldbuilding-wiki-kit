@@ -118,6 +118,7 @@ open_issues.notice:
 - フッターの補足文：`footer.notice`（`tone: hidden` で非表示。ライセンスの文は `data/licenses.yaml` に書く）
 - 記事ページ：`article.last_edit_label` / `article.primary_author_label` / `article.infobox.id_label`（`tone: hidden` で行ごと非表示） / `article.infobox.aliases_label` / `article.sub_articles.heading` / `article.footnotes.heading` / `article.addenda.heading` / `article.backlinks.heading` / `article.ai_summary.summary`
 - 権利と編集履歴：`article.provenance.heading` / `article.contributors_label` / `article.edit_history.summary` / `article.edit_history.default_role` / `article.recorded_by_label`
+- 画像ごとのページ：`image.page_label` / `image.original_label` / `image.author_label` / `image.license_label` / `image.source_label` / `image.used_in_label` / `image.history_label` / `image.empty_value`
 - `header.notice.test` / `header.notice.public`
 - `article.banner.factsheet` / `article.banner.none`
 - `article.infobox.reviewed_label`

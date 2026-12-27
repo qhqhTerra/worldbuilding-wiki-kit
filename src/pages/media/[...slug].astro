@@ -36,12 +36,12 @@ const repoBranch = config.repositoryBranch || 'main';
         {mediaList.map((m) => (
           <tr id={m.id} class="stub-row">
             <td style="text-align:center;">
-              <a href={m.public_url} rel="noopener noreferrer">
+              <a href={m.page_url || m.public_url} rel="noopener noreferrer">
                 <img src={m.public_url} alt={m.title || m.file_rel} class="mw-media-list-thumb" loading="lazy" />
               </a>
             </td>
             <td>
-              <div><strong>{m.file_rel}</strong></div>
+              <div><strong>{m.page_url ? <a href={m.page_url}>{m.file_rel}</a> : m.file_rel}</strong></div>
               <div style="font-size:0.76rem; color:var(--mw-muted);"><code>{m.repo_rel}</code></div>
             </td>
             <td>
@@ -68,6 +68,7 @@ const repoBranch = config.repositoryBranch || 'main';
                   出典: <a href={m.source} rel="noopener noreferrer">{m.source} ↗</a>
                 </div>
               )}
+              {m.source_text && <div>出典: {m.source_text}</div>}
             </td>
             <td>
               {m.used_in?.length > 0 ? (

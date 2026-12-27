@@ -476,7 +476,23 @@ figure.mw-thumb-center {
 
 figure.mw-thumb-wide {
   display: block;
+  clear: both;
   width: 100%;
+}
+
+figure.mw-thumb-wide img {
+  width: 100%;
+}
+
+figure.mw-thumb-wide figcaption {
+  display: block;
+}
+
+/* The page of a single image (/image/...) */
+.mw-image-full {
+  display: block;
+  border: 1px solid var(--mw-border-soft);
+  background: #ffffff;
 }
 
 .mw-commons-note {

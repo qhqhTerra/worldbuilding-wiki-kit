@@ -12,6 +12,7 @@ export const DEFAULT_PAGES = {
   categories: true,
   stubs: true,
   media: true,
+  images: false,
   labels: true,
   openIssues: false,
   recent: true,
