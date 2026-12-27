@@ -40,11 +40,13 @@ import {
 import {
   buildEntityInfoboxRows,
   parseInfoboxConfig,
+  parseVocabularies,
   validateVocabularies,
 } from './vocab-and-infobox.mjs';
 import { writeExportBundles } from './export-bundles.mjs';
 import { maskCode, mdParser } from './markdown-source.mjs';
 import { applyNamespaceToEntity, createNamespaceIndex, parseNamespaces } from './namespaces.mjs';
+import { createEntityComparator, resolveSortLocale } from './sorting.mjs';
 import { licenseToPlainText, parseLicenses, resolveEntityLicense } from './licenses.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -1064,6 +1066,7 @@ async function main() {
       coerceStringField(meta, 'id', metaRel, warnings);
       coerceStringField(meta, 'code', metaRel, warnings);
       coerceStringField(meta, 'name', metaRel, warnings);
+      coerceStringField(meta, 'sort_key', metaRel, warnings);
       coerceStringField(meta, 'type', metaRel, warnings);
       coerceStringField(meta, 'region', metaRel, warnings);
       coerceStringField(meta, 'era', metaRel, warnings);
@@ -1329,7 +1332,8 @@ async function main() {
     readTextIfExists(path.join(DATA_DIR, 'vocabularies.yaml')),
     'data/vocabularies.yaml'
   );
-  validateVocabularies(entities, vocabRaw, warnings);
+  const vocabularies = parseVocabularies(vocabRaw);
+  validateVocabularies(entities, vocabularies, warnings);
 
   const infoboxPath = path.join(DATA_DIR, 'infobox.yaml');
   const hasInfoboxFile = fs.existsSync(infoboxPath);
@@ -1799,6 +1803,15 @@ async function main() {
     warnings,
   });
 
+  // Order shown to readers. Files for machines (entities.json, llms.txt, bundles) stay in id order
+  config.sortLocale = resolveSortLocale(config.sortLocale, warnings);
+  const displayEntities = [...entities].sort(createEntityComparator(config.sortLocale));
+  const displayRank = new Map(displayEntities.map((e, idx) => [e.id, idx]));
+  const sortForDisplay = (refs) => refs.sort((a, b) => displayRank.get(a.id) - displayRank.get(b.id));
+  for (const cat of categories) sortForDisplay(cat.entities);
+  sortForDisplay(uncategorizedEntities);
+  for (const e of entities) [e.backlinks, e.body_backlinks, e.addenda_mentions].forEach(sortForDisplay);
+
   // 8d. Generate LLM / NotebookLM Markdown bundles with `export` switch filtering
   const bundlesManifest = writeExportBundles({
     entities,
@@ -1825,7 +1838,8 @@ async function main() {
     absolute_base: absoluteBase,
     interwiki_prefixes: interwikiPrefixes,
     navigation,
-    entities,
+    vocabularies,
+    entities: displayEntities,
     authors: authorProfiles,
     stubs,
     categories,
@@ -1848,6 +1862,7 @@ async function main() {
     api_url: `${absoluteBase}/api/wiki/${e.id}.json`,
     name: e.name,
     ...(e.base_name ? { namespace: e.namespace, base_name: e.base_name } : {}),
+    ...(e.sort_key ? { sort_key: e.sort_key } : {}),
     aliases: e.aliases,
     deprecated_aliases: e.deprecated_aliases,
     type: e.type || null,

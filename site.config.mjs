@@ -35,6 +35,10 @@ export const siteConfig = {
     stubNamespace: '未作成語',
   },
 
+  // ページ名の並べ順に使う言語（'ja', 'en', 'de', 'zh' など）。数字・英字・かな等が混ざっていても並べられます。
+  // 漢字は読みが分からないため、かなの後に並びます。読みの位置に並べるには、各 meta.yaml に sort_key を書きます。
+  sortLocale: 'ja',
+
   // 人物プロフィールページ（/authors/<id>/）の生成方針
   // - 'with_profile_only': data/profiles/<id>.md がある人、または public_profile: true の人だけ生成
   // - 'all': data/authors.yaml に載っている全員分のページを生成
@@ -58,6 +62,11 @@ export const siteConfig = {
     showStatistics: true,
     // 使用可能: 'entities' | 'articles' | 'factsheets' | 'db_only' | 'categories' | 'stubs' | 'authors' | 'open_issues'
     statistics: ['articles', 'factsheets', 'entities', 'categories', 'stubs', 'authors'],
+    // 検索欄を表示するか（結果は /db/ に表示。pages.database: true のときだけ有効）
+    showSearch: false,
+    // ページの一覧を分ける項目: 'region' | 'type' | 'era'。'' なら分けずに並べます。
+    // 項目の順番は data/vocabularies.yaml に書いた順（なければ sortLocale の順）になります。
+    groupBy: '',
   },
 
   // DB探索ビュー（/db/）の初期表示設定

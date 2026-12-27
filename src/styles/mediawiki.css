@@ -665,6 +665,45 @@ table.wikitable td {
   padding: 0.65rem 0.9rem;
 }
 
+.mp-box-wide {
+  grid-column: 1 / -1;
+}
+
+.mp-search {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.mp-search input {
+  flex: 1;
+  min-width: 0;
+  max-width: 32rem;
+  font-size: 0.95rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--mw-border);
+}
+
+.mp-group {
+  border-bottom: 1px solid var(--mw-border-light);
+}
+
+.mp-group summary {
+  cursor: pointer;
+  padding: 0.4rem 0;
+  font-weight: 700;
+}
+
+.mp-group ul {
+  columns: 16rem auto;
+  column-gap: 1.5rem;
+  margin: 0.2rem 0 0.7rem;
+}
+
+.mp-group li {
+  break-inside: avoid;
+}
+
 /* Category links box at bottom (#catlinks) */
 .catlinks {
   clear: both;

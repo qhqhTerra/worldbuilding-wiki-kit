@@ -44,6 +44,8 @@ export const DEFAULT_MESSAGES = {
   'home.intro': plain(''),
   'home.articles.heading': plain('完成品Wiki記事（優先表示・正本）'),
   'home.database.heading': plain('データベース層（整理シート・未記事化レコード）'),
+  'home.ungrouped_label': plain('その他'),
+  'home.search_button': plain('検索'),
   'home.guide.heading': plain('{author}・編集者・AI向け案内'),
   'footer.notice': plain('任意でAI要約を設置している場合、それは案内補助（非正本）であり、人間の創作本文とは分離されています。'),
   // Article page

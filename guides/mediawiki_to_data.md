@@ -31,6 +31,7 @@ output: [meta.yaml, body.md]
   - `region`, `era`, `government`, `capital`, `population`（整数）, `area_km2`（数値）
 - 標準フィールドに収まらない独自パラメータは捨てず、`extra_infobox`（キー・値マップ）へそのまま残す。
 - 記事冒頭の別名・略称は `aliases` に格納する。旧称・誤記（自動リンクに使うと誤爆するもの）は `deprecated_aliases` に分ける。
+- `{{DEFAULTSORT:...}}` / `{{デフォルトソート:...}}` は本文から取り除き、値を `sort_key` に入れる（XML取り込みでは自動で入る）。書かれていない記事の読みを推測で補わない（書き方：[`SCHEMA.md`](./SCHEMA.md) の「並べ替えの読み」）。
 - 記事末尾の `[[Category:...]]` は本文から取り除き、`data/categories.md` に存在するIDと一致するものを `categories` に入れる（未定義カテゴリは編集者へ報告する）。
 
 ---

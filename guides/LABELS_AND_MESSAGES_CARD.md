@@ -114,7 +114,7 @@ open_issues.notice:
 - ページ名とタブ名：`main.title` / `main.nav_label` / `database.title` / `database.nav_label` / `categories.title` / `categories.nav_label` / `media.title` / `media.nav_label` / `recent.title` / `recent.nav_label`
 - `/db/` の説明と検索欄：`database.subtitle` / `database.search_placeholder`
 - 層の呼び方：`body_kind.article` / `body_kind.factsheet` / `body_kind.none`（それぞれ `_long`、`factsheet` と `none` は `_short` もあり。書かなければ同じ語になる）
-- トップページ：`home.intro` / `home.articles.heading` / `home.database.heading` / `home.guide.heading`（`tone: hidden` で欄ごと非表示）
+- トップページ：`home.intro` / `home.articles.heading` / `home.database.heading` / `home.guide.heading`（`tone: hidden` で欄ごと非表示） / `home.ungrouped_label` / `home.search_button`
 - フッターの補足文：`footer.notice`（`tone: hidden` で非表示。ライセンスの文は `data/licenses.yaml` に書く）
 - 記事ページ：`article.last_edit_label` / `article.primary_author_label` / `article.infobox.id_label`（`tone: hidden` で行ごと非表示） / `article.infobox.aliases_label` / `article.sub_articles.heading` / `article.footnotes.heading` / `article.addenda.heading` / `article.backlinks.heading` / `article.ai_summary.summary`
 - 権利と編集履歴：`article.provenance.heading` / `article.contributors_label` / `article.edit_history.summary` / `article.edit_history.default_role` / `article.recorded_by_label`

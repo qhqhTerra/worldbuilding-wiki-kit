@@ -1641,7 +1641,7 @@ edit_history: [{ date: "2026-01-02", editor: someone, recorded_by: helper, summa
     worlds.push(all);
     fs.writeFileSync(path.join(all, 'entities/sheet/body.md'), '---\nbody_kind: factsheet\n---\n項目\n', 'utf-8');
     fs.writeFileSync(path.join(all, 'entities/full/ai_summary.md'), '要約\n', 'utf-8');
-    let html = build(all, "noindexTestMode: true, pages: { openIssues: true }");
+    let html = build(all, "noindexTestMode: true, pages: { openIssues: true }, homepage: { showSearch: true, groupBy: 'region' }");
     const missing = Object.keys(DEFAULT_MESSAGES).filter(
       (k) => k !== 'header.notice.public' && !html.includes(`&lt;&lt;${k}&gt;&gt;`) && !html.includes(`<<${k}>>`)
     );
@@ -1750,6 +1750,92 @@ licenses:
     const old = runNode(dir, 'scripts/compile-db.mjs', [], { WBK_DATA_DIR: none, WBK_SITE_CONFIG: path.join(dir, 'old.config.mjs') });
     assert.equal(old.status, 0, old.stderr || old.stdout);
     assert.match(fs.readFileSync(path.join(dir, 'public/llms.txt'), 'utf-8'), /コンテンツライセンス: L \(https:\/\/example\.org\/l\)/);
+  } finally {
+    cleanupDir(dir);
+    worlds.forEach(cleanupDir);
+  }
+});
+
+test('18. Sorting: mixed scripts, sort_key readings, namespaces, sortLocale, DEFAULTSORT import, and the grouped main page', () => {
+  const dir = createIsolatedCopy();
+  const worlds = [];
+  try {
+    const expected = ['二番', '十番', 'apple', 'zebra', 'アルファ', 'いろは', '北部', 'ハープ', 'はな', '未読'];
+    const meta = {
+      a1: 'name: 未読\nregion: 南',
+      a2: 'name: はな\nregion: 北',
+      a3: 'name: 北部\nsort_key: ぎがん\nregion: 北',
+      a4: 'name: zebra\nregion: 東',
+      a5: 'name: 十番\nsort_key: 10ばん',
+      a6: 'name: いろは\nnamespace: db\nregion: 北',
+      a7: 'name: apple\nregion: 南',
+      a8: 'name: ハープ\nregion: 北',
+      a9: 'name: 二番\nsort_key: 2ばん\nregion: 南',
+      b1: 'name: アルファ\nregion: 東',
+    };
+    const world = writeWorld(
+      Object.fromEntries(Object.entries(meta).map(([id, m]) => [id, { meta: `${m}\ncategories: [c]`, body: id === 'a2' ? '' : '[[はな]]' }])),
+      {
+        'categories.md': '- C [id: c]\n',
+        'namespaces.yaml': 'namespaces: [{ id: db, name: 資料 }]\n',
+        'vocabularies.yaml': 'region: [南, 北]\n',
+      }
+    );
+    worlds.push(world);
+    const { db, warnings } = compileWorld(dir, world);
+    const plainNames = (list) => list.map((e) => e.name.replace('資料:', ''));
+    assert.deepEqual(plainNames(db.entities), expected);
+    assert.deepEqual(plainNames(db.categories[0].entities), expected);
+    assert.deepEqual(plainNames(db.entities.find((e) => e.id === 'a2').backlinks), expected.filter((n) => n !== 'はな'));
+    assert.equal(warnings.split('\n').length, 2, 'only the two regions that are not in vocabularies.yaml');
+    const json = JSON.parse(fs.readFileSync(path.join(dir, 'public/entities.json'), 'utf-8'));
+    assert.deepEqual(json.map((e) => e.id), Object.keys(meta), 'files for machines stay in id order');
+    assert.equal(json.find((e) => e.id === 'a3').sort_key, 'ぎがん');
+
+    // Main page: search box and groups (listed regions first, then the others, then pages without a region)
+    const config = path.join(dir, 'test.config.mjs');
+    const env = { WBK_DATA_DIR: world, WBK_SITE_CONFIG: config };
+    fs.writeFileSync(config, "export const siteConfig = { siteName: 'T', basePath: '/w', homepage: { showSearch: true, groupBy: 'region' } };\n", 'utf-8');
+    for (const [script, args] of [['scripts/compile-db.mjs', []], ['node_modules/astro/astro.js', ['build']]]) {
+      const res = runNode(dir, script, args, env);
+      assert.equal(res.status, 0, res.stderr || res.stdout);
+    }
+    const home = fs.readFileSync(path.join(dir, 'dist/index.html'), 'utf-8');
+    assert.match(home, /<form class="mp-search"[^>]* action="\/w\/db\/"[^>]*>\s*<input type="search" name="q"/);
+    const articles = home.slice(home.indexOf('mp-box-wide'), home.lastIndexOf('mp-box-wide'));
+    assert.deepEqual([...articles.matchAll(/<summary>(.*?)<\/summary>/g)].map((m) => m[1]), ['南（3件）', '北（3件）', '東（2件）', 'その他（1件）']);
+    const databaseBox = home.slice(home.lastIndexOf('mp-box-wide'));
+    assert.match(databaseBox, /<summary>北（1件）<\/summary>/, 'a page without a body is in the database box');
+    const table = fs.readFileSync(path.join(dir, 'dist/db/index.html'), 'utf-8');
+    assert.ok(table.indexOf('value="南"') < table.indexOf('value="北"') && table.indexOf('value="北"') < table.indexOf('value="東"'));
+
+    // Settings: another language, and values that do not exist
+    const compileWith = (text) => {
+      fs.writeFileSync(config, `export const siteConfig = { siteName: 'T', ${text} };\n`, 'utf-8');
+      const res = runNode(dir, 'scripts/compile-db.mjs', [], env);
+      assert.equal(res.status, 0, res.stderr || res.stdout);
+      return JSON.parse(fs.readFileSync(path.join(dir, 'src/generated/db.json'), 'utf-8'));
+    };
+    assert.equal(compileWith("sortLocale: 'sv'").config.sortLocale, 'sv');
+    const broken = compileWith("sortLocale: 'not a locale', homepage: { groupBy: 'color' }");
+    assert.equal(broken.config.sortLocale, 'ja');
+    assert.equal(broken.config.homepage.groupBy, '');
+    assert.match(broken.warnings.join('\n'), /unknown sortLocale "not a locale"/);
+    assert.match(broken.warnings.join('\n'), /unknown homepage\.groupBy "color"/);
+
+    // XML import keeps DEFAULTSORT
+    const page = (id, title, text) => `<page><title>${title}</title><ns>0</ns><id>${id}</id><revision><id>${id}</id><contributor><username>A</username></contributor><text>${text}</text></revision></page>`;
+    fs.writeFileSync(
+      path.join(dir, 'x.xml'),
+      `<mediawiki>${page(1, '北部', '本文 {{DEFAULTSORT:ほくぶ}}')}${page(2, '南部', '{{デフォルトソート: なんぶ }}本文')}${page(3, '東部', '本文')}</mediawiki>`,
+      'utf-8'
+    );
+    const imported = runNode(dir, 'scripts/import-mw-xml.mjs', ['x.xml', '--forked-by', 'x', '--source-wiki', 'W', '--base-url', 'https://example.org/wiki/', '--out-dir', 'out']);
+    assert.equal(imported.status, 0, imported.stderr || imported.stdout);
+    const keys = fs.readdirSync(path.join(dir, 'out')).sort().map(
+      (d) => fs.readFileSync(path.join(dir, 'out', d, 'meta.yaml'), 'utf-8').match(/^sort_key: (.*)$/m)?.[1]
+    );
+    assert.deepEqual(keys, ['ほくぶ', 'なんぶ', undefined]);
   } finally {
     cleanupDir(dir);
     worlds.forEach(cleanupDir);

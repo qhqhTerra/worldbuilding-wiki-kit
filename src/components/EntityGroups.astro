@@ -1,0 +1,34 @@
+---
+/** Collapsed lists of pages, one per value of `groupBy`. Works for any number of pages and any values. */
+import db from '../generated/db.json';
+import { text } from '../lib/messages.mjs';
+import { orderValues } from '../lib/sort.mjs';
+
+const { entities, groupBy } = Astro.props;
+const base = db.base_prefix || '';
+const groups = orderValues(groupBy, entities.map((e) => e[groupBy])).map((value) => ({
+  label: value,
+  items: entities.filter((e) => e[groupBy] === value),
+}));
+const ungrouped = entities.filter((e) => !e[groupBy]);
+if (ungrouped.length > 0) groups.push({ label: text('home.ungrouped_label'), items: ungrouped });
+
+function detailOf(e) {
+  const labels = (e.resolved_labels || []).filter((l) => l.tone !== 'hidden').map((l) => l.text);
+  return [groupBy === 'type' ? e.region : e.type, ...labels].filter(Boolean).join(' / ');
+}
+---
+{groups.map((g) => (
+  <details class="mp-group">
+    <summary>{g.label}（{g.items.length}件）</summary>
+    <ul>
+      {g.items.map((e) => (
+        <li>
+          {e.code && <code style="margin-right:0.25rem;">[{e.code}]</code>}
+          <a class={e.has_article ? 'wiki-link' : 'wiki-link db-only-link'} href={`${base}/wiki/${e.id}`}>{e.name}</a>
+          {detailOf(e) && <span style="color:var(--mw-muted); font-size:0.85em;">（{detailOf(e)}）</span>}
+        </li>
+      ))}
+    </ul>
+  </details>
+))}

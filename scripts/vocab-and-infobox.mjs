@@ -3,26 +3,24 @@
  * Per-Type Infobox Configuration (data/infobox.yaml).
  */
 
-/**
- * Validate entity metadata fields against optional data/vocabularies.yaml.
- * If the file does not exist or is empty, performs no checks.
- */
-export function validateVocabularies(entities, vocabRaw, warnings) {
-  if (!vocabRaw || typeof vocabRaw !== 'object') return;
+/** Parse optional data/vocabularies.yaml into { field: [value, ...] }, keeping the written order. */
+export function parseVocabularies(vocabRaw) {
+  if (!vocabRaw || typeof vocabRaw !== 'object') return {};
   const source =
     vocabRaw.vocabularies && typeof vocabRaw.vocabularies === 'object' && !Array.isArray(vocabRaw.vocabularies)
       ? vocabRaw.vocabularies
       : vocabRaw;
 
-  const allowedByField = new Map();
-  for (const [field, vals] of Object.entries(source)) {
-    if (!Array.isArray(vals)) continue;
-    allowedByField.set(
-      field,
-      new Set(vals.map((v) => String(v).trim()).filter(Boolean))
-    );
-  }
-  if (allowedByField.size === 0) return;
+  return Object.fromEntries(
+    Object.entries(source)
+      .filter(([, vals]) => Array.isArray(vals))
+      .map(([field, vals]) => [field, vals.map((v) => String(v).trim()).filter(Boolean)])
+  );
+}
+
+/** Validate entity metadata fields against the vocabularies. Fields that are not listed are not checked. */
+export function validateVocabularies(entities, vocabularies, warnings) {
+  const allowedByField = new Map(Object.entries(vocabularies).map(([field, vals]) => [field, new Set(vals)]));
 
   for (const e of entities) {
     for (const [field, allowedSet] of allowedByField.entries()) {

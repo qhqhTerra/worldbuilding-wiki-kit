@@ -25,6 +25,8 @@ export const DEFAULT_MEDIA = {
 export const DEFAULT_HOMEPAGE = {
   showStatistics: true,
   statistics: ['articles', 'factsheets', 'entities', 'categories', 'stubs', 'authors'],
+  showSearch: false,
+  groupBy: '',
 };
 
 export const DEFAULT_DATABASE = {
@@ -56,6 +58,7 @@ export const ALLOWED_STATISTICS = new Set([
   'open_issues',
 ]);
 
+export const ALLOWED_GROUP_FIELDS = new Set(['region', 'type', 'era']);
 export const ALLOWED_DB_SORTS = new Set(['article_priority', 'name', 'type']);
 export const ALLOWED_DB_FILTERS = new Set([
   'body_kind',
@@ -118,6 +121,8 @@ export function getNormalizedSiteConfig(rawConfig = {}) {
     statistics: Array.isArray(rawConfig.homepage?.statistics)
       ? rawConfig.homepage.statistics
       : [...DEFAULT_HOMEPAGE.statistics],
+    showSearch: rawConfig.homepage?.showSearch ?? DEFAULT_HOMEPAGE.showSearch,
+    groupBy: ALLOWED_GROUP_FIELDS.has(rawConfig.homepage?.groupBy) ? rawConfig.homepage.groupBy : DEFAULT_HOMEPAGE.groupBy,
   };
   const database = {
     defaultSort: rawConfig.database?.defaultSort || DEFAULT_DATABASE.defaultSort,
@@ -160,6 +165,7 @@ export function getNormalizedSiteConfig(rawConfig = {}) {
       categoryNamespace: rawConfig.labels?.categoryNamespace || 'カテゴリ',
       stubNamespace: rawConfig.labels?.stubNamespace || '未作成語',
     },
+    sortLocale: rawConfig.sortLocale || 'ja',
     profileMode: rawConfig.profileMode || 'with_profile_only',
     pages,
     homepage,
@@ -178,6 +184,9 @@ export function getNormalizedSiteConfig(rawConfig = {}) {
 export function validateSiteConfig(rawConfig = {}, warnings = []) {
   if (rawConfig.profileMode && !ALLOWED_PROFILE_MODES.has(rawConfig.profileMode)) {
     warnings.push(`[WARN] site.config.mjs: unknown profileMode "${rawConfig.profileMode}".`);
+  }
+  if (rawConfig.homepage?.groupBy && !ALLOWED_GROUP_FIELDS.has(rawConfig.homepage.groupBy)) {
+    warnings.push(`[WARN] site.config.mjs: unknown homepage.groupBy "${rawConfig.homepage.groupBy}".`);
   }
   if (rawConfig.database?.defaultSort && !ALLOWED_DB_SORTS.has(rawConfig.database.defaultSort)) {
     warnings.push(`[WARN] site.config.mjs: unknown database.defaultSort "${rawConfig.database.defaultSort}".`);

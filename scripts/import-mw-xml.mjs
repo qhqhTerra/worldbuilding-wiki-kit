@@ -232,10 +232,13 @@ function main() {
       quoted_body: latestText.trim(),
     };
 
+    const sortKey = latestText.match(/\{\{\s*(?:DEFAULTSORT|デフォルトソート)\s*:\s*([^{}|]+)/i)?.[1].trim();
+
     const meta = {
       id: entityId,
       type: 'uncategorized',
       name: title,
+      ...(sortKey ? { sort_key: sortKey } : {}),
       aliases: [],
       deprecated_aliases: [],
       link_mode: 'auto',

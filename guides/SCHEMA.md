@@ -19,6 +19,7 @@ canonical_html_policy: scripts/html-sanitizer.mjs
 | :--- | :-: | :--- | :--- |
 | `id` | ○ | string | URL `/wiki/<id>` および内部参照キー（全体で一意） |
 | `name` | ○ | string | 表示タイトル（自動リンクの主見出し語） |
+| `sort_key` | — | string | 任意：並べ替えに使う読み（MediaWiki の `{{DEFAULTSORT:...}}` に当たる）。画面には出ません。書き方は下の「並べ替えの読み」 |
 | `type` | — | string | 種別（例：`country`, `continent`, `landform`, `sea`, `person`, `event`, `organization` 等、自由） |
 | `namespace` | — | string | 任意：`data/namespaces.yaml` に定義した名前空間の `id`。ページ名の頭に「名前空間名:」が付き、同名の記事とは別のページになります。`name` と `aliases` には頭の語を書きません。名前や別名だけの `[[...]]` や自動リンクの行き先にはなりません（詳細は「7. その他のマスタファイルと表示設定」） |
 | `code` | — | string | 任意の整理番号（例：`C1`, `G1`, `E01`） |
@@ -46,6 +47,21 @@ canonical_html_policy: scripts/html-sanitizer.mjs
 | `addenda` | — | array | 誰の何日の追記配列：`[{ id, date, author, kind, source, text, recorded_by, verified_by }]` |
 | `provenance` | — | object | 典拠メタ：`{ source_platform, source_scope, source_channel, source_channel_url, derived_from, upstream_origin }` |
 | `ideas` / `deprecated_notes` | — | array | 任意：本文とは別に折りたたみ枠へ保管したい未確定メモ・旧設定 `[{ title, text, source }]` |
+
+### 並べ替えの読み（`sort_key`）の書き方
+
+一覧の並び順は、`site.config.mjs` の `sortLocale`（既定 `ja`）の言語の順で決まります。数字、英字、かなの順に並び、ひらがなとカタカナは区別しません。`2番` は `10番` より前になります。漢字は読みが分からないため、`sort_key` がなければ、かなの後にまとまって並びます。
+
+```yaml
+name: 北部山脈
+sort_key: ほくぶさんみゃく
+```
+
+1. **書くページ**: 名前に漢字があるページ。かな・英字・数字だけの名前には要りません。
+2. **書き方**: 名前全体の読みを、ひらがなで、空白を入れずに書きます。名前の中のカタカナは、そのままでもひらがなでもかまいません（例：`アルファ山脈` → `アルファさんみゃく`）。英字は名前のとおりに書きます。
+3. **番号の付く名前**: 番号を半角の数字にすると、番号の順に並びます。同じ系列ではそろえてください（例：`第一共和国` → `だい1きょうわこく`、`第二共和国` → `だい2きょうわこく`）。
+4. **書かないもの**: 名前空間の語（`データベース:` 等）、`code`、別名の読み。
+5. **読みが確かでないとき**: 推測で書かず、`sort_key` を省きます。省いてもビルドは通り、警告も出ません。読みの分からない名前の一覧を、編集者へ報告してください。
 
 ### YAML の型変換（日付・数字コードのクォート推奨）
 
@@ -231,7 +247,7 @@ assignments:
 
 ### 6.3 固定語彙チェック：`data/vocabularies.yaml`（任意）
 
-配置されている場合のみ、各エンティティ `meta.yaml` の指定フィールド（例：`type`, `region`, `era`, `activity_status`）が許可リストに含まれるか検査し、未登録値があれば `[WARN]` を出します（未配置時はチェックなし）。
+配置されている場合のみ、各エンティティ `meta.yaml` の指定フィールド（例：`type`, `region`, `era`, `activity_status`）が許可リストに含まれるか検査し、未登録値があれば `[WARN]` を出します（未配置時はチェックなし）。書いた順番は、`/db/` の絞り込みと、トップページの `homepage.groupBy` の一覧の順番にも使います。
 
 ```yaml
 type: [country, continent, landform, sea, person, event, organization]
@@ -321,7 +337,8 @@ types:
   - `siteUrl` / `basePath`: 独自ドメイン・サブパス公開時の明示上書き（未指定時は自動算出）
   - `repositoryBranch`: GitHub 変更履歴リンクの対象ブランチ（既定 `'main'`）
   - `pages`: `{ database, categories, stubs, media, labels, openIssues, recent, rss }` の生成オン／オフ切替（`openIssues` は既定 `false`、`labels` は既定 `true`）
-  - `homepage`: `{ showStatistics, statistics }`（トップページの統計表示）
+  - `homepage`: `{ showStatistics, statistics, showSearch, groupBy }`（トップページの統計表示・検索欄・一覧を分ける項目。`groupBy` は `region` / `type` / `era`、空なら分けない）
+  - `sortLocale`: ページ名の並べ順に使う言語（既定 `'ja'`）
   - `database`: `{ defaultSort, filters }`（`/db/` の初期ソート・フィルタ構成。ラベル絞り込みは `page_label`、`canon_level` もエイリアスとして利用可）
   - `article`: `{ backlinkMode, showEmptyFields, showEmptySections, showDataLinks }`（逆リンク表示方式・Infobox 空欄表示・中身のない「追加情報」「言及しているページ」の節の表示・ページ下部の JSON と llms.txt へのリンクの表示）
   - `recentChanges`: `{ defaultLimit, maxItems }`（`/recent/` の初期表示件数・最大収録件数）

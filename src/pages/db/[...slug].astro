@@ -2,6 +2,7 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import db from '../../generated/db.json';
 import { bodyKindLabel, text } from '../../lib/messages.mjs';
+import { orderValues } from '../../lib/sort.mjs';
 
 export function getStaticPaths() {
   if (!db.config.pages.database) return [];
@@ -11,12 +12,11 @@ export function getStaticPaths() {
 const config = db.config;
 const labelsConfig = db.labels_config || { page: { caption: '区分', values: [] } };
 const base = db.base_prefix || '';
-const regions = [...new Set(db.entities.map((e) => e.region).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ja'));
-const eras = [...new Set(db.entities.map((e) => e.era).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ja'));
-const types = [...new Set(db.entities.map((e) => e.type).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'en'));
-const activityStatuses = [...new Set(db.entities.map((e) => e.activity_status).filter(Boolean))].sort((a, b) =>
-  a.localeCompare(b, 'ja')
-);
+const valuesOf = (field) => orderValues(field, db.entities.map((e) => e[field]));
+const regions = valuesOf('region');
+const eras = valuesOf('era');
+const types = valuesOf('type');
+const activityStatuses = valuesOf('activity_status');
 
 // Build page label filter options from labels_config + any labels present on entities
 const pageLabelOptionMap = new Map();
@@ -59,7 +59,7 @@ function formatHighlights(e) {
   <h1>{text('database.title')}</h1>
   <p class="mw-site-sub">{text('database.subtitle')}</p>
 
-  <div class="db-controls" id="db-controls" data-default-sort={defaultSort}>
+  <div class="db-controls" id="db-controls" data-default-sort={defaultSort} data-type-order={JSON.stringify(types)}>
     <input id="q" type="search" placeholder={text('database.search_placeholder')} style="min-width:260px;" />
 
     {activeFilters.map((fkey) => {
@@ -141,7 +141,7 @@ function formatHighlights(e) {
       </tr>
     </thead>
     <tbody id="db-rows">
-      {db.entities.map((e) => {
+      {db.entities.map((e, idx) => {
         const memoText = (e.addenda || []).map((a) => a.text || '').join(' ');
         const extraText = e.extra_infobox && typeof e.extra_infobox === 'object'
           ? Object.entries(e.extra_infobox).flat().join(' ')
@@ -178,7 +178,7 @@ function formatHighlights(e) {
             data-era={e.era || ''}
             data-activity={e.activity_status || ''}
             data-labels={labelIds.join(',')}
-            data-name={e.name}
+            data-order={idx}
           >
             <td>
               {e.code && <code style="margin-right:0.25rem;">[{e.code}]</code>}
@@ -226,6 +226,7 @@ function formatHighlights(e) {
     const tbody = document.getElementById('db-rows');
 
     const defaultSort = controls?.dataset.defaultSort || 'article_priority';
+    const typeOrder = JSON.parse(controls?.dataset.typeOrder || '[]');
     const stateRank = { article: 0, factsheet: 1, none: 2 };
 
     const selectDefs = [
@@ -291,7 +292,7 @@ function formatHighlights(e) {
 
       rows.sort((a, b) => {
         if (sortVal === 'type') {
-          const cmp = (a.dataset.type || '').localeCompare(b.dataset.type || '', 'en');
+          const cmp = typeOrder.indexOf(a.dataset.type) - typeOrder.indexOf(b.dataset.type);
           if (cmp !== 0) return cmp;
         }
         if (sortVal === 'article_priority' || sortVal === 'state') {
@@ -299,7 +300,7 @@ function formatHighlights(e) {
           const rb = stateRank[b.dataset.state] ?? 9;
           if (ra !== rb) return ra - rb;
         }
-        return (a.dataset.name || '').localeCompare(b.dataset.name || '', 'ja');
+        return Number(a.dataset.order) - Number(b.dataset.order);
       });
 
       let visibleCount = 0;
