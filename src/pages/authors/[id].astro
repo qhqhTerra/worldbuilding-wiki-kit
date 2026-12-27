@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import db from '../../generated/db.json';
+import { bodyKindLabel } from '../../lib/messages.mjs';
 
 export function getStaticPaths() {
   return db.authors
@@ -50,7 +51,7 @@ const nsLabel = author.namespace_label || messages['namespace.author'].text;
             {item.name}
           </a>
           <span style="color:var(--mw-muted);">
-            （{item.body_kind === 'article' ? 'Wiki記事' : item.body_kind === 'factsheet' ? 'DB整理シート' : 'DB登録のみ'}）
+            （{bodyKindLabel(item.body_kind)}）
           </span>
         </li>
       ))}

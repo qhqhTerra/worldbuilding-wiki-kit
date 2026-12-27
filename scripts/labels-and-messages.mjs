@@ -14,7 +14,53 @@ export const ALLOWED_TONES = new Set(['hidden', 'muted', 'default', 'notice', 'w
 export const ALLOWED_EXPORTS = new Set(['main', 'separate', 'exclude']);
 export const EXPORT_RANK = { main: 0, separate: 1, exclude: 2 };
 
+const plain = (text) => ({ text, tone: 'default' });
+
 export const DEFAULT_MESSAGES = {
+  // Page titles and tabs
+  'main.title': plain('メインページ'),
+  'main.nav_label': plain('メインページ'),
+  'database.title': plain('DB探索ビュー'),
+  'database.nav_label': plain('DB探索'),
+  'database.subtitle': plain('Wiki記事（完成品）・DB整理シート・未記事化レコードを含む全エンティティ一覧'),
+  'database.search_placeholder': plain('名称・別名・旧称・地域・時代・属性・追記で検索...'),
+  'categories.title': plain('カテゴリツリー'),
+  'categories.nav_label': plain('カテゴリ'),
+  'media.title': plain('画像・メディア一覧'),
+  'media.nav_label': plain('画像・メディア'),
+  'recent.title': plain('最近の更新'),
+  'recent.nav_label': plain('最近の更新'),
+  // Names of the three body kinds. `_long` is used under page titles and in the /db/ filter,
+  // `_short` in llms.txt and category-report.md
+  'body_kind.article': plain('Wiki記事'),
+  'body_kind.article_long': plain('Wiki記事（完成品）'),
+  'body_kind.factsheet': plain('DB整理シート'),
+  'body_kind.factsheet_long': plain('DB整理シート（未記事化）'),
+  'body_kind.factsheet_short': plain('整理シート'),
+  'body_kind.none': plain('DB登録のみ'),
+  'body_kind.none_long': plain('DB登録のみ（未記事化）'),
+  'body_kind.none_short': plain('DBのみ'),
+  // Main page and footer. An empty home.intro means the built-in sentence, which contains markup
+  'home.intro': plain(''),
+  'home.articles.heading': plain('完成品Wiki記事（優先表示・正本）'),
+  'home.database.heading': plain('データベース層（整理シート・未記事化レコード）'),
+  'home.guide.heading': plain('{author}・編集者・AI向け案内'),
+  'footer.notice': plain('任意でAI要約を設置している場合、それは案内補助（非正本）であり、人間の創作本文とは分離されています。'),
+  // Article page
+  'article.last_edit_label': plain('最終主要編集日'),
+  'article.primary_author_label': plain('主担当'),
+  'article.infobox.id_label': plain('ID / 種別'),
+  'article.infobox.aliases_label': plain('別名・略称'),
+  'article.sub_articles.heading': plain('関連する詳細子記事'),
+  'article.footnotes.heading': plain('出典・脚注'),
+  'article.addenda.heading': plain('追加情報・設定履歴'),
+  'article.backlinks.heading': plain('この項目に言及しているページ'),
+  'article.ai_summary.summary': plain('AI要約を表示（機械生成による案内補助・正本ではありません）'),
+  'article.provenance.heading': plain('権利・編集履歴・来歴・機械可読参照'),
+  'article.contributors_label': plain('関与者（クレジット）'),
+  'article.edit_history.summary': plain('編集履歴・引用元を表示'),
+  'article.edit_history.default_role': plain(''),
+  'article.recorded_by_label': plain('転記'),
   'header.notice.test': {
     text: 'テスト公開モード (noindex)',
     tone: 'notice',
@@ -63,6 +109,8 @@ export const DEFAULT_MESSAGES = {
     text: '確認メモ（自己申告）',
     tone: 'default',
   },
+  'llms.articles.heading': plain('完成品Wiki記事（優先参照）'),
+  'llms.database.heading': plain('データベース層（整理シート・未記事化レコード）'),
   'llms.priority_note': {
     text: '優先参照順位: ①完成品Wiki記事 ＞ ②データベース整理シート・未記事化レコード ＞ ③非正本（AI要約・保管メモ）。',
     tone: 'default',
@@ -207,6 +255,13 @@ export function parseMessages({ rawObj, config, basePrefix, validateInternalPath
       warnings
     );
     result[key] = { text, tone, link_href, link_external };
+  }
+
+  // Renaming a body kind also renames its other forms, unless those are given separately
+  const givenKeys = new Set(flatEntries.map(([key]) => key));
+  for (const formKey of Object.keys(DEFAULT_MESSAGES)) {
+    const key = formKey.match(/^(body_kind\..+)_(?:long|short)$/)?.[1];
+    if (givenKeys.has(key) && !givenKeys.has(formKey)) result[formKey] = { ...result[key] };
   }
 
   return result;

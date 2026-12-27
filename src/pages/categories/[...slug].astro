@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import db from '../../generated/db.json';
+import { text } from '../../lib/messages.mjs';
 
 export function getStaticPaths() {
   if (!db.config.pages.categories) return [];
@@ -24,8 +25,8 @@ function buildTreeItems(id, depth = 0, visited = new Set()) {
 
 const treeRows = (db.category_root_ids || []).flatMap((rid) => buildTreeItems(rid, 0, new Set()));
 ---
-<BaseLayout title="カテゴリツリー" activeTab="categories">
-  <h1>カテゴリツリー</h1>
+<BaseLayout title={text('categories.title')} activeTab="categories">
+  <h1>{text('categories.title')}</h1>
   <p class="mw-site-sub">
     <code>data/categories.md</code> から自動構築された分類階層（記事とカテゴリを分離管理）
   </p>

@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import db from '../../generated/db.json';
+import { text } from '../../lib/messages.mjs';
 
 export function getStaticPaths() {
   if (!db.config.pages.recent) return [];
@@ -32,8 +33,8 @@ changes.forEach((item, idx) => {
 
 const limitPresets = Array.from(new Set([defaultLimit, 20, 50, 100])).sort((a, b) => a - b);
 ---
-<BaseLayout title="最近の更新" activeTab="recent">
-  <h1>最近の更新</h1>
+<BaseLayout title={text('recent.title')} activeTab="recent">
+  <h1>{text('recent.title')}</h1>
   <p class="mw-site-sub">
     各ページの主要編集履歴（<code>edit_history</code>）と追記（<code>addenda</code>）を新しい順に表示しています。
   </p>

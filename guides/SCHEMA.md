@@ -27,6 +27,7 @@ canonical_html_policy: scripts/html-sanitizer.mjs
 | `link_mode` | — | string | `auto`（既定・自動リンク可） / `explicit_only`（`[[...]]` 明示時のみ） / `disabled` |
 | `labels` | — | string \| string[] | 任意：`data/labels.yaml` の `page` に定義したページラベル ID の配列（複数指定可。例：`[canonical]`, `[provisional, draft]`）。未定義 ID は `muted` トーンで生 ID 表示＋警告 |
 | `canon_level` | — | string | 後方互換エイリアス：`labels` 未指定時に単一ページラベル ID としてそのまま解釈されます（旧版の `status === '正史確定'` による自動推測は廃止されました）。**※出力JSONの `layers.*.canonical` は「編集者が正式な管理対象として採用した本文・追記と、再生成可能な補助資料の区別（管理上の正本性）」であり、作中の正史区分や執筆者・AI補助の有無とは別軸です** |
+| `license` | — | string | 任意：このページのライセンス。`data/licenses.yaml` の `licenses` に書いた名前を指定（未指定時は `default` のものを表示。下記「7.」参照） |
 | `status` | — | string | 画面表示用の状態ラベル（例：`正史確定`, `検討中`, `移行確認待ち`） |
 | `activity_status` | — | string | 任意の稼働状態ラベル（例：`現役`, `低活動`, `休止`） |
 | `categories` | — | string[] | `data/categories.md` に定義されたカテゴリIDの配列 |
@@ -39,7 +40,7 @@ canonical_html_policy: scripts/html-sanitizer.mjs
 | `media` | — | array | 任意：記事フォルダ内画像のクレジット情報配列：`[{ file: "flag.png", title: "国旗", author: "hogehoge", license: "CC BY-SA 4.0", source: "https://...", description: "..." }]`（未記載でも画像表示可） |
 | `primary_author` | — | string \| null | 主担当・主執筆者のIDまたはクレジット文字列（未登録文字列も可） |
 | `contributors` | — | array | 関与者配列：`[{ author: "hogehoge", role: "執筆" }]` |
-| `edit_history` | — | array | 簡易編集履歴配列（新しい順推奨）。通常編集は `{ date, editor, summary, recorded_by }`（`recorded_by` は代理転記者・任意）。新規作成時は任意で `kind: "create"` を付けると `/recent/` 等に「新」マークを表示。外部Wiki引用起点は `kind: "import"` を底に置く（下記参照） |
+| `edit_history` | — | array | 簡易編集履歴配列（新しい順推奨）。通常編集は `{ date, editor, summary, role, recorded_by }`（`role` は「寄稿者」等の役割で、`寄稿者: 名前` のように名前の前に表示・任意。`recorded_by` は代理転記者・任意）。新規作成時は任意で `kind: "create"` を付けると `/recent/` 等に「新」マークを表示。外部Wiki引用起点は `kind: "import"` を底に置く（下記参照） |
 | `reviewed_by` / `reviewed_at` | — | string \| null | 任意の確認メモ（`meta.yaml` 側の自己申告欄。上位権限による正式な付与・台帳管理には `data/page_marks.yaml` を使用してください） |
 | `marks` | — | array | 任意：記事側から付与する普通マーク配列（`data/marks.yaml` で `allow_in_meta: true` が設定されたマークのみ有効。台帳専用の重要マークを書いても無視＋警告されます）。文字列（`"novel"`）または `{ mark, by, date, evidence, hash }` 形式で記述 |
 | `addenda` | — | array | 誰の何日の追記配列：`[{ id, date, author, kind, source, text, recorded_by, verified_by }]` |
@@ -289,6 +290,21 @@ types:
   - `mark`: 赤リンクに添える印（省略時は `name`）
   - `fallback`: `true` にすると、`[[対象]]` の記事がないとき、赤リンクの横に同じ名前（または別名）のページへのリンクを印で添えます。複数の名前空間で見つかれば、上に書いた順にすべて並べます。同じページへの印は、1つの記事の中で最初の1回だけ付きます。`data/stubs.yaml` に登録した語にも付きます
   - 記事ができれば、`[[対象]]` は自動的に記事への普通のリンクになります
+- **`data/licenses.yaml`（任意）**: 創作内容のライセンスを書く場所です。各ページの一番下に表示されます。キットに決まった種類はなく、名前も数も自由です。未配置時は何も表示しません。
+  ```yaml
+  default: 未定
+  licenses:
+    未定:
+      text: ライセンスはまだ決まっていません。
+    記事用:
+      text: この記事は {license} の下で公開されています。
+      name: CC BY-SA 4.0
+      url: https://creativecommons.org/licenses/by-sa/4.0/
+  ```
+  - `default`: `meta.yaml` に `license` がないページと、メインページや一覧ページで使うものの名前。書かなければ、何も表示しません
+  - `text`: 表示する文（HTML不可）。`{license}` は `name` に置き換わり、`url` があればリンクになります。`name` を省略すると、付けた名前（例：`記事用`）がそのまま入ります
+  - `meta.yaml` の `license` に、ここにない名前を書くと、警告を出して何も表示しません（違うライセンスを示さないため、`default` は使いません）
+  - 種類が決まったときは、`default` を書き換えるより、そのページに `license` を付けるほうが安全です。`default` を変えると、指定のない全ページの表示が一度に変わります
 - **`data/navigation.yaml`（任意）**: サイドバーの項目・グループ分け・順番を自由に定義できます。未配置時は標準サイドバーに自動フォールバックします。
   ```yaml
   sidebar:
@@ -307,7 +323,7 @@ types:
   - `pages`: `{ database, categories, stubs, media, labels, openIssues, recent, rss }` の生成オン／オフ切替（`openIssues` は既定 `false`、`labels` は既定 `true`）
   - `homepage`: `{ showStatistics, statistics }`（トップページの統計表示）
   - `database`: `{ defaultSort, filters }`（`/db/` の初期ソート・フィルタ構成。ラベル絞り込みは `page_label`、`canon_level` もエイリアスとして利用可）
-  - `article`: `{ backlinkMode, showEmptyFields }`（逆リンク表示方式・Infobox 空欄表示）
+  - `article`: `{ backlinkMode, showEmptyFields, showEmptySections, showDataLinks }`（逆リンク表示方式・Infobox 空欄表示・中身のない「追加情報」「言及しているページ」の節の表示・ページ下部の JSON と llms.txt へのリンクの表示）
   - `recentChanges`: `{ defaultLimit, maxItems }`（`/recent/` の初期表示件数・最大収録件数）
   - `media`: `{ allowWikimediaCommons }`（Wikimedia Commons `commons:` 展開の許可・既定 `false`）
 - **`data/entities/<id>/ai_summary.md`（任意・通常不要）**: 長大な完成品記事で案内要約を添えたい場合のみ配置（`canonical: false`）。

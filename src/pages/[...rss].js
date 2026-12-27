@@ -1,5 +1,6 @@
 import rss from '@astrojs/rss';
 import db from '../generated/db.json';
+import { text } from '../lib/messages.mjs';
 
 export function getStaticPaths() {
   if (!db.config.pages.rss) return [];
@@ -23,7 +24,7 @@ export function GET(context) {
   });
 
   return rss({
-    title: `${config.siteName} — 最近の更新`,
+    title: `${config.siteName} — ${text('recent.title')}`,
     description: config.siteSubtitle || config.siteName,
     site: db.absolute_base || context.site || db.site_origin,
     items,

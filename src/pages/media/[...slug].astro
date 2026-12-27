@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import db from '../../generated/db.json';
+import { text } from '../../lib/messages.mjs';
 
 export function getStaticPaths() {
   if (!db.config.pages.media) return [];
@@ -13,8 +14,8 @@ const mediaList = Array.isArray(db.media) ? db.media : [];
 const repoUrl = config.repositoryUrl;
 const repoBranch = config.repositoryBranch || 'main';
 ---
-<BaseLayout title="画像・メディア一覧" activeTab="media">
-  <h1>画像・メディア一覧</h1>
+<BaseLayout title={text('media.title')} activeTab="media">
+  <h1>{text('media.title')}</h1>
   <p class="mw-site-sub">
     リポジトリ内（<code>data/media/</code> および <code>data/entities/&lt;id&gt;/</code>）に配置された画像ファイルとクレジット・使用ページの一覧（全 {mediaList.length}件）
   </p>
@@ -61,7 +62,7 @@ const repoBranch = config.repositoryBranch || 'main';
                   <span style="color:var(--mw-muted);">未記載</span>
                 )}
               </div>
-              <div>ライセンス: {m.license || config.contentLicenseName}</div>
+              <div>ライセンス: {m.license || '未記載'}</div>
               {m.source && (
                 <div>
                   出典: <a href={m.source} rel="noopener noreferrer">{m.source} ↗</a>

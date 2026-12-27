@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import db from '../../generated/db.json';
+import { bodyKindLabel, text } from '../../lib/messages.mjs';
 
 export function getStaticPaths() {
   if (!db.config.pages.database) return [];
@@ -54,21 +55,21 @@ function formatHighlights(e) {
   return parts.length > 0 ? parts.join(' ／ ') : '—';
 }
 ---
-<BaseLayout title="DB探索ビュー" activeTab="db">
-  <h1>DB探索ビュー</h1>
-  <p class="mw-site-sub">Wiki記事（完成品）・DB整理シート・未記事化レコードを含む全エンティティ一覧</p>
+<BaseLayout title={text('database.title')} activeTab="db">
+  <h1>{text('database.title')}</h1>
+  <p class="mw-site-sub">{text('database.subtitle')}</p>
 
   <div class="db-controls" id="db-controls" data-default-sort={defaultSort}>
-    <input id="q" type="search" placeholder="名称・別名・旧称・地域・時代・属性・追記で検索..." style="min-width:260px;" />
+    <input id="q" type="search" placeholder={text('database.search_placeholder')} style="min-width:260px;" />
 
     {activeFilters.map((fkey) => {
       if (fkey === 'body_kind') {
         return (
           <select id="filter-state" data-param="body_kind">
             <option value="">層・状態：すべて</option>
-            <option value="article">Wiki記事（完成品）のみ</option>
-            <option value="factsheet">DB整理シート</option>
-            <option value="none">DB登録のみ（未記事化）</option>
+            <option value="article">{bodyKindLabel('article', true)}のみ</option>
+            <option value="factsheet">{bodyKindLabel('factsheet')}</option>
+            <option value="none">{bodyKindLabel('none', true)}</option>
           </select>
         );
       }
@@ -116,7 +117,7 @@ function formatHighlights(e) {
     })}
 
     <select id="sort-by">
-      <option value="article_priority" selected={defaultSort === 'article_priority'}>並べ替え：完成品Wiki記事優先</option>
+      <option value="article_priority" selected={defaultSort === 'article_priority'}>並べ替え：完成品{bodyKindLabel('article')}優先</option>
       <option value="name" selected={defaultSort === 'name'}>並べ替え：名称順</option>
       <option value="type" selected={defaultSort === 'type'}>並べ替え：種別順</option>
     </select>
@@ -167,11 +168,7 @@ function formatHighlights(e) {
           .join(' ')
           .toLowerCase();
         const kindLabel =
-          e.body_kind === 'article'
-            ? 'Wiki記事'
-            : e.body_kind === 'factsheet'
-              ? 'DB整理シート'
-              : 'DB登録のみ';
+          bodyKindLabel(e.body_kind);
         return (
           <tr
             data-search={searchIndex}

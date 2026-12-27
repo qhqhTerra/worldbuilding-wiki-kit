@@ -1595,6 +1595,167 @@ https://example.com/a_(b)を参照。（https://example.com/c）と https://exam
   }
 });
 
+test('16. UI wording: every key in DEFAULT_MESSAGES reaches the output, parts can be hidden, and edit history roles', async () => {
+  const dir = createIsolatedCopy();
+  const worlds = [];
+  const outputOf = (sub) =>
+    fs
+      .readdirSync(path.join(dir, sub), { recursive: true })
+      .map(String)
+      .filter((f) => /\.(html|txt|md|xml)$/.test(f))
+      .map((f) => fs.readFileSync(path.join(dir, sub, f), 'utf-8'))
+      .join('\n');
+  const build = (dataDir, configText) => {
+    fs.writeFileSync(path.join(dir, 'test.config.mjs'), `export const siteConfig = { siteName: 'T', ${configText} };\n`, 'utf-8');
+    const env = { WBK_DATA_DIR: dataDir, WBK_SITE_CONFIG: path.join(dir, 'test.config.mjs') };
+    for (const [script, args] of [['scripts/compile-db.mjs', []], ['node_modules/astro/astro.js', ['build']]]) {
+      const res = runNode(dir, script, args, env);
+      assert.equal(res.status, 0, res.stderr || res.stdout);
+    }
+    return outputOf('dist');
+  };
+  try {
+    const { DEFAULT_MESSAGES } = await import('../scripts/labels-and-messages.mjs');
+
+    // 1) Replace every wording with its own key, and look for all of them in the built site
+    const all = writeWorld({
+      full: {
+        meta: `name: F
+aliases: [別名]
+last_major_edit: "2026-01-02"
+primary_author: someone
+reviewed_by: someone
+contributors: [{ author: someone }]
+ideas: [{ text: 案 }]
+deprecated_notes: [{ text: 旧 }]
+edit_history: [{ date: "2026-01-02", editor: someone, recorded_by: helper, summary: 更新 }]`,
+        body: '本文[^1] と [[S]] [要検討: 確認]\n\n[^1]: 注',
+      },
+      sub: { meta: 'name: S\nparent_id: full\ncategories: [c]' },
+      sheet: { meta: 'name: D', body: '項目' },
+    }, {
+      'categories.md': '- C [id: c]\n',
+      'labels.yaml': 'inline:\n  要検討: { list: true }\n',
+      'messages.yaml': Object.keys(DEFAULT_MESSAGES).map((k) => `${k}: "<<${k}>>"`).join('\n'),
+    });
+    worlds.push(all);
+    fs.writeFileSync(path.join(all, 'entities/sheet/body.md'), '---\nbody_kind: factsheet\n---\n項目\n', 'utf-8');
+    fs.writeFileSync(path.join(all, 'entities/full/ai_summary.md'), '要約\n', 'utf-8');
+    let html = build(all, "noindexTestMode: true, pages: { openIssues: true }");
+    const missing = Object.keys(DEFAULT_MESSAGES).filter(
+      (k) => k !== 'header.notice.public' && !html.includes(`&lt;&lt;${k}&gt;&gt;`) && !html.includes(`<<${k}>>`)
+    );
+    assert.deepEqual(missing, [], 'defined but not shown anywhere');
+
+    // 2) Hidden parts, renamed body kind, roles
+    const small = writeWorld({
+      a: {
+        meta: `name: A
+edit_history:
+  - { date: "2026-01-03", role: 寄稿者, editor: 甲, summary: 執筆 }
+  - { date: "2026-01-02", editor: 乙, summary: 修正 }`,
+        body: '本文',
+      },
+    }, {
+      'messages.yaml': `body_kind.article: 読みもの
+article.edit_history.default_role: 更新者
+${['home.intro', 'home.articles.heading', 'home.guide.heading', 'article.infobox.id_label'].map((k) => `${k}: { tone: hidden }`).join('\n')}`,
+    });
+    worlds.push(small);
+    html = build(small, "noindexTestMode: false, homepage: { showStatistics: false }, article: { showEmptySections: false, showDataLinks: false }");
+    assert.ok(html.includes('公開モード'));
+    assert.ok(html.includes('寄稿者: 甲 — 執筆'), 'role of an entry');
+    assert.ok(html.includes('更新者: 乙 — 修正'), 'default role');
+    assert.ok(html.includes('読みもの'));
+    for (const gone of ['Wiki記事（完成品）</option>', '動作サンプルです', '優先表示・正本', 'AI向け案内', 'ID / 種別', '追加情報・設定履歴', 'この項目に言及しているページ', 'このページの構造化JSON', 'CC BY-SA', 'data-slot="license"']) {
+      assert.ok(!html.includes(gone), `still shown: ${gone}`);
+    }
+  } finally {
+    cleanupDir(dir);
+    worlds.forEach(cleanupDir);
+  }
+});
+
+test('17. Licenses: freely named entries in data/licenses.yaml, the default, undefined names, and no built-in license', () => {
+  const dir = createIsolatedCopy();
+  const worlds = [];
+  try {
+    const licenses = `default: まだ決めてない
+licenses:
+  まだ決めてない:
+    text: ここに表示されます。
+  記事 その1:
+    text: "この記事は {license} で公開。<b>"
+    name: CC BY 4.0
+    url: https://example.org/by
+  リンクだけ: { url: "https://example.org/x" }
+  何も出さない:
+  危険: { text: "{license}", url: "javascript:alert(1)" }
+`;
+    const world = writeWorld({
+      plain: { meta: 'name: A', body: 'a' },
+      article: { meta: 'name: B\nlicense: 記事 その1', body: 'b' },
+      link: { meta: 'name: C\nlicense: リンクだけ', body: 'c' },
+      silent: { meta: 'name: D\nlicense: 何も出さない', body: 'd' },
+      typo: { meta: 'name: E\nlicense: 記事 その2', body: 'e' },
+      unsafe: { meta: 'name: F\nlicense: 危険', body: 'f' },
+      imported: { meta: 'name: G\nedit_history: [{ kind: import, date: "2026-01-01", editor: x, summary: 引用, source_wiki: W }]', body: 'g' },
+    }, { 'licenses.yaml': licenses });
+    worlds.push(world);
+    const { warnings } = compileWorld(dir, world);
+    assert.match(warnings, /"typo" uses undefined license "記事 その2"/);
+    assert.match(warnings, /"危険": rejected unsafe url/);
+    assert.equal(warnings.split('\n').length, 2);
+
+    const res = runNode(dir, 'node_modules/astro/astro.js', ['build'], { WBK_DATA_DIR: world });
+    assert.equal(res.status, 0, res.stderr || res.stdout);
+    const shown = (page) => {
+      const html = fs.readFileSync(path.join(dir, 'dist', page, 'index.html'), 'utf-8');
+      return html.match(/<p data-slot="license"[^>]*>([\s\S]*?)<\/p>/)?.[1].trim() ?? null;
+    };
+    assert.equal(shown('.'), 'ここに表示されます。');
+    assert.equal(shown('wiki/plain'), 'ここに表示されます。');
+    assert.equal(
+      shown('wiki/article'),
+      'この記事は <a href="https://example.org/by" rel="license noopener noreferrer">CC BY 4.0</a> で公開。&lt;b&gt;'
+    );
+    assert.equal(shown('wiki/link'), '<a href="https://example.org/x" rel="license noopener noreferrer">リンクだけ</a>');
+    assert.equal(shown('wiki/silent'), null);
+    assert.equal(shown('wiki/typo'), null, 'an undefined name must not fall back to the default');
+    assert.equal(shown('wiki/unsafe'), '危険');
+    assert.match(fs.readFileSync(path.join(dir, 'dist/wiki/imported/index.html'), 'utf-8'), /ライセンス: 未記載/);
+
+    const json = Object.fromEntries(
+      JSON.parse(fs.readFileSync(path.join(dir, 'public/entities.json'), 'utf-8')).map((e) => [e.id, e.layers.human_body.license])
+    );
+    assert.equal(json.plain, 'ここに表示されます。');
+    assert.equal(json.article, 'CC BY 4.0');
+    assert.equal(json.typo, undefined);
+    const llms = fs.readFileSync(path.join(dir, 'public/llms.txt'), 'utf-8');
+    assert.ok(llms.includes('> コンテンツライセンス: ここに表示されます。\n') && llms.includes('ライセンスが異なるページがあります'));
+
+    // A default that is not defined is reported, and without the file nothing is assumed
+    const badDefault = writeWorld({ a: { meta: 'name: A', body: 'a' } }, { 'licenses.yaml': 'default: ない\nlicenses: { ある: 文 }\n' });
+    const none = writeWorld({ a: { meta: 'name: A', body: 'a' } });
+    worlds.push(badDefault, none);
+    const bad = compileWorld(dir, badDefault);
+    assert.match(bad.warnings, /default "ない" is not defined/);
+    assert.equal(bad.db.default_license, null);
+    const empty = compileWorld(dir, none);
+    assert.equal(empty.db.default_license, null);
+    assert.equal(empty.warnings, '');
+
+    // Older sites that set the license in site.config.mjs keep showing it
+    fs.writeFileSync(path.join(dir, 'old.config.mjs'), "export const siteConfig = { siteName: 'T', contentLicenseName: 'L', contentLicenseUrl: 'https://example.org/l' };\n", 'utf-8');
+    const old = runNode(dir, 'scripts/compile-db.mjs', [], { WBK_DATA_DIR: none, WBK_SITE_CONFIG: path.join(dir, 'old.config.mjs') });
+    assert.equal(old.status, 0, old.stderr || old.stdout);
+    assert.match(fs.readFileSync(path.join(dir, 'public/llms.txt'), 'utf-8'), /コンテンツライセンス: L \(https:\/\/example\.org\/l\)/);
+  } finally {
+    cleanupDir(dir);
+    worlds.forEach(cleanupDir);
+  }
+});
+
 // Optional: `npm test -- 3 14` runs only the tests with those numbers
 const onlyNumbers = new Set(process.argv.slice(2));
 

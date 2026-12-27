@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import db from '../../generated/db.json';
+import { bodyKindLabel, isShown, text } from '../../lib/messages.mjs';
 
 export function getStaticPaths() {
   return db.entities.map((e) => ({ params: { id: e.id }, props: { entity: e } }));
@@ -91,12 +92,12 @@ function refLetter(idx) {
   return out;
 }
 
-const bodyKindLabel =
-  entity.body_kind === 'article'
-    ? 'Wiki記事（完成品）'
-    : entity.body_kind === 'factsheet'
-      ? 'DB整理シート（未記事化）'
-      : 'DB登録のみ（未記事化）';
+// Without data, these two sections can be hidden with article.showEmptySections: false
+const showEmptySections = config.article.showEmptySections;
+const hasBacklinks =
+  backlinkMode === 'combined'
+    ? combinedBacklinks.length > 0
+    : bodyBacklinks.length > 0 || (backlinkMode === 'separate' && addendaMentionsOnly.length > 0);
 
 const repoBranch = config.repositoryBranch || 'main';
 const repoHistoryUrl = config.repositoryUrl
@@ -107,6 +108,7 @@ const repoHistoryUrl = config.repositoryUrl
   title={entity.name}
   activeTab="article"
   alternateJsonPath={`/api/wiki/${entity.id}.json`}
+  license={entity.resolved_license}
   description={entity.ai_summary_md || `${entity.name}（${entity.region || ''}）`}
 >
   {parentEntity && (
@@ -139,7 +141,7 @@ const repoHistoryUrl = config.repositoryUrl
 
   <p class="mw-site-sub" data-slot="article-page-labels">
     {config.siteName} より
-    ｜ {bodyKindLabel}
+    ｜ {bodyKindLabel(entity.body_kind, true)}
     {pageLabels.length > 0 && (
       <>
         {' '}｜ {pageLabelCaption && <>{pageLabelCaption}: </>}
@@ -162,10 +164,10 @@ const repoHistoryUrl = config.repositoryUrl
       </>
     )}
     {entity.activity_status && <> ｜ 稼働: {entity.activity_status}</>}
-    {entity.last_major_edit && <> ｜ 最終主要編集日: {entity.last_major_edit}</>}
+    {entity.last_major_edit && <> ｜ {text('article.last_edit_label')}: {entity.last_major_edit}</>}
     {primary && (
       <>
-        {' '}｜ 主担当:{' '}
+        {' '}｜ {text('article.primary_author_label')}:{' '}
         {primary.href ? <a href={primary.href}>{primary.label}</a> : <span>{primary.label}</span>}
       </>
     )}
@@ -221,16 +223,16 @@ const repoHistoryUrl = config.repositoryUrl
           </td>
         </tr>
       ))}
-      <tr>
-        <th>ID / 種別</th>
+      {isShown('article.infobox.id_label') && <tr>
+        <th>{text('article.infobox.id_label')}</th>
         <td>
           <code>{entity.id}</code>
           {entity.code && <> / <strong>{entity.code}</strong></>}
           {' '}({entity.type || '未設定'})
         </td>
-      </tr>
+      </tr>}
       {(entity.aliases?.length > 0 || showEmptyFields) && (
-        <tr><th>別名・略称</th><td>{entity.aliases?.length > 0 ? entity.aliases.join('、') : '未設定'}</td></tr>
+        <tr><th>{text('article.infobox.aliases_label')}</th><td>{entity.aliases?.length > 0 ? entity.aliases.join('、') : '未設定'}</td></tr>
       )}
       {infoboxRows.map((row) => {
         if (row.is_empty && (!showEmptyFields || row.hide_when_empty)) return null;
@@ -260,7 +262,7 @@ const repoHistoryUrl = config.repositoryUrl
   {/* Layer 1: AI Summary (optional, non-canonical) */}
   {entity.ai_summary_md && (
     <details class="ambox" data-layer="ai-summary" data-canonical="false">
-      <summary>AI要約を表示（機械生成による案内補助・正本ではありません）</summary>
+      <summary>{text('article.ai_summary.summary')}</summary>
       <div style="margin:0.45rem 0 0;" set:html={entity.ai_summary_html || entity.ai_summary_md} />
       <div class="ambox-meta">
         生成元: {entity.ai_summary_meta?.generated_by || 'external-llm'}
@@ -296,7 +298,7 @@ const repoHistoryUrl = config.repositoryUrl
 
   {entity.sub_articles?.length > 0 && (
     <section class="mw-clearfix">
-      <h2>関連する詳細子記事</h2>
+      <h2>{text('article.sub_articles.heading')}</h2>
       <ul>
         {entity.sub_articles.map((sub) => (
           <li>
@@ -311,7 +313,7 @@ const repoHistoryUrl = config.repositoryUrl
   {/* Footnotes (MediaWiki References style) */}
   {entity.footnotes?.length > 0 && (
     <section class="mw-clearfix mw-footnotes" id="references">
-      <h2>出典・脚注</h2>
+      <h2>{text('article.footnotes.heading')}</h2>
       {entity.provenance?.source_platform && (
         <p style="margin:0.25rem 0 0.5rem; font-size:0.84rem;">
           ※ 以下の出典スタンプ（<code>YY/MM/DD 発言者ID</code>）は、特記（<code>Drive:</code> 等）なき限り{' '}
@@ -363,8 +365,8 @@ const repoHistoryUrl = config.repositoryUrl
   )}
 
   {/* Layer 3: Dated & Attributed Addenda */}
-  <section class="mw-clearfix" data-layer="addenda" data-canonical="true">
-    <h2>追加情報・設定履歴</h2>
+  {(showEmptySections || entity.addenda?.length > 0) && <section class="mw-clearfix" data-layer="addenda" data-canonical="true">
+    <h2>{text('article.addenda.heading')}</h2>
     {entity.addenda?.length > 0 ? (
       <ul>
         {entity.addenda.map((a) => {
@@ -378,7 +380,7 @@ const repoHistoryUrl = config.repositoryUrl
               </div>
               <div>{a.text}</div>
               <div style="font-size:0.78rem; color:var(--mw-muted);">
-                転記: {a.recorded_by || '—'} ／ 確認: {a.verified_by || '未確認'}
+                {text('article.recorded_by_label')}: {a.recorded_by || '—'} ／ 確認: {a.verified_by || '未確認'}
               </div>
             </li>
           );
@@ -387,7 +389,7 @@ const repoHistoryUrl = config.repositoryUrl
     ) : (
       <p style="color:var(--mw-muted);">まだ追加情報はありません。</p>
     )}
-  </section>
+  </section>}
 
   {/* Separated Non-Canon DB Drawers (optional if stored in meta.yaml) */}
   {(entity.ideas?.length > 0 || entity.deprecated_notes?.length > 0) && (
@@ -425,8 +427,8 @@ const repoHistoryUrl = config.repositoryUrl
   )}
 
   {/* Backlinks (configurable: body / separate / combined) */}
-  <section data-backlink-mode={backlinkMode}>
-    <h2>この項目に言及しているページ</h2>
+  {(showEmptySections || hasBacklinks) && <section data-backlink-mode={backlinkMode}>
+    <h2>{text('article.backlinks.heading')}</h2>
     {backlinkMode === 'combined' ? (
       combinedBacklinks.length > 0 ? (
         <ul>
@@ -470,7 +472,7 @@ const repoHistoryUrl = config.repositoryUrl
         )}
       </>
     )}
-  </section>
+  </section>}
 
   {/* MediaWiki-style Category bar at page bottom */}
   <div class="catlinks" aria-label="カテゴリ">
@@ -498,11 +500,11 @@ const repoHistoryUrl = config.repositoryUrl
 
   {/* Attribution, Edit History & Machine-readable Provenance */}
   <div class="mw-provenance">
-    <strong>権利・編集履歴・来歴・機械可読参照</strong>
+    <strong>{text('article.provenance.heading')}</strong>
 
     {entity.contributors?.length > 0 && (
       <p style="margin:0.35rem 0;">
-        関与者（クレジット）:{' '}
+        {text('article.contributors_label')}:{' '}
         {entity.contributors.map((c, idx) => {
           const auth = resolveAuthor(c.author);
           return (
@@ -518,19 +520,20 @@ const repoHistoryUrl = config.repositoryUrl
 
     {entity.edit_history?.length > 0 && (
       <details style="margin:0.45rem 0;">
-        <summary style="cursor:pointer;">編集履歴・引用元を表示（{entity.edit_history.length}件）</summary>
+        <summary style="cursor:pointer;">{text('article.edit_history.summary')}（{entity.edit_history.length}件）</summary>
         <ul style="margin:0.4rem 0 0; padding-left:1.25rem;">
           {entity.edit_history.map((h) => {
             const ed = resolveAuthor(h.editor);
+            const role = h.role || text('article.edit_history.default_role');
             return (
               <li style="margin-bottom:0.5rem;">
                 <div>
                   <strong>{h.date}</strong>
                   {h.kind === 'create' && <span class="mw-rc-new" style="margin-left:0.35rem;">新</span>}
                   {h.kind === 'import' && <span style="margin-left:0.35rem; font-weight:700; color:var(--mw-ink);">[引用・履歴継承]</span>}
-                  {' '}— {ed?.href ? <a href={ed.href}>{ed.label}</a> : (ed?.label || '—')}: {h.summary}
+                  {' '}— {role && `${role}: `}{ed?.href ? <a href={ed.href}>{ed.label}</a> : (ed?.label || '—')}{role ? ' — ' : ': '}{h.summary}
                   {h.recorded_by && (
-                    <span style="color:var(--mw-muted); font-size:0.86em;">（転記: {h.recorded_by}）</span>
+                    <span style="color:var(--mw-muted); font-size:0.86em;">（{text('article.recorded_by_label')}: {h.recorded_by}）</span>
                   )}
                 </div>
                 {h.kind === 'import' && (
@@ -567,7 +570,7 @@ const repoHistoryUrl = config.repositoryUrl
                       </div>
                     )}
                     <div>
-                      ライセンス: {h.source_license || h.license || 'CC BY-SA 4.0'}
+                      ライセンス: {h.source_license || h.license || '未記載'}
                       {h.license && h.source_license && h.source_license !== h.license && <> → {h.license}</>}
                       {h.license_url && <>（<a href={h.license_url} rel="noopener noreferrer">条文</a>）</>}
                       {h.needs_license_review && <strong style="color:var(--mw-link-red);"> [ライセンス要確認]</strong>}
@@ -670,10 +673,10 @@ const repoHistoryUrl = config.repositoryUrl
       </p>
     )}
 
-    <p style="margin:0.35rem 0 0;">
+    {config.article.showDataLinks && <p style="margin:0.35rem 0 0;">
       このページの構造化JSON: <a href={`${base}/api/wiki/${entity.id}.json`}>{base}/api/wiki/{entity.id}.json</a>
       ｜ 全体JSON: <a href={`${base}/entities.json`}>{base}/entities.json</a>
       ｜ AI索引: <a href={`${base}/llms.txt`}>{base}/llms.txt</a>
-    </p>
+    </p>}
   </div>
 </BaseLayout>

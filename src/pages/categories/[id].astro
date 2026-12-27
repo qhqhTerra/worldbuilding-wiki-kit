@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import db from '../../generated/db.json';
+import { bodyKindLabel, text } from '../../lib/messages.mjs';
 
 export function getStaticPaths() {
   if (!db.config.pages.categories) return [];
@@ -8,13 +9,14 @@ export function getStaticPaths() {
 }
 
 const { category } = Astro.props;
+const categoryNsLabel = text('namespace.category');
 const base = db.base_prefix || '';
 const catMap = Object.fromEntries(db.categories.map((c) => [c.id, c]));
 const parents = (category.parent_ids || []).map((pid) => catMap[pid]).filter(Boolean);
 const children = (category.child_ids || []).map((cid) => catMap[cid]).filter(Boolean);
 ---
-<BaseLayout title={`カテゴリ:${category.name}`} activeTab="categories">
-  <h1>カテゴリ:{category.name}</h1>
+<BaseLayout title={`${categoryNsLabel}:${category.name}`} activeTab="categories">
+  <h1>{categoryNsLabel}:{category.name}</h1>
   <p class="mw-site-sub">カテゴリID: <code>{category.id}</code></p>
 
   {category.main_entity && (
@@ -49,7 +51,7 @@ const children = (category.child_ids || []).map((cid) => catMap[cid]).filter(Boo
             {ent.name}
           </a>
           <span style="color:var(--mw-muted);">
-            （{ent.body_kind === 'article' ? 'Wiki記事' : ent.body_kind === 'factsheet' ? 'DB整理シート' : 'DB登録のみ'}）
+            （{bodyKindLabel(ent.body_kind)}）
           </span>
         </li>
       ))}
@@ -67,7 +69,7 @@ const children = (category.child_ids || []).map((cid) => catMap[cid]).filter(Boo
         ))}
       </ul>
     ) : (
-      <span><a href={`${base}/categories/`}>最上位（カテゴリツリー）</a></span>
+      <span><a href={`${base}/categories/`}>最上位（{text('categories.title')}）</a></span>
     )}
   </div>
 </BaseLayout>

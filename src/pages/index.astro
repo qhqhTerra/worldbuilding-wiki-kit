@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import db from '../generated/db.json';
+import { bodyKindLabel, isShown, text } from '../lib/messages.mjs';
 
 const config = db.config;
 const messages = db.messages || {};
@@ -22,12 +23,12 @@ const topCategories = rootCategory
 
 const statDefs = {
   entities: { label: '登録エンティティ', value: `${db.entities.length}件` },
-  articles: { label: 'Wiki記事', value: `${completedArticles.length}件` },
-  factsheets: { label: 'DB整理シート', value: `${factsheets.length}件` },
-  db_only: { label: 'DB登録のみ', value: `${dbOnly.length}件` },
+  articles: { label: bodyKindLabel('article'), value: `${completedArticles.length}件` },
+  factsheets: { label: bodyKindLabel('factsheet'), value: `${factsheets.length}件` },
+  db_only: { label: bodyKindLabel('none'), value: `${dbOnly.length}件` },
   categories: { label: categoryNsLabel, value: `${db.categories.length}件` },
   stubs: { label: stubNsLabel, value: `${db.stubs.length}件` },
-  media: { label: '画像・メディア', value: `${(db.media || []).length}件` },
+  media: { label: text('media.nav_label'), value: `${(db.media || []).length}件` },
   authors: { label: `${authorNsLabel}ページ`, value: `${profileAuthors.length}名` },
   open_issues: { label: openIssuesTitle, value: `${(db.open_issues || []).length}件` },
 };
@@ -41,15 +42,15 @@ function formatLabelText(e) {
   return vis.length > 0 ? vis.map((l) => l.text).join(' / ') : '';
 }
 ---
-<BaseLayout title="メインページ" activeTab="main">
-  <h1>メインページ</h1>
+<BaseLayout title={text('main.title')} activeTab="main">
+  <h1>{text('main.title')}</h1>
   <p class="mw-site-sub">{config.siteName} — {config.siteSubtitle}</p>
 
-  <div class="mp-banner">
-    <p style="margin:0;">
+  {(isShown('home.intro') || visibleStats.length > 0) && <div class="mp-banner">
+    {isShown('home.intro') && (text('home.intro') ? <p style="margin:0;">{text('home.intro')}</p> : <p style="margin:0;">
       このサイトは、裏方の構造化データ（<code>data/</code>）から
       <strong>①完成品Wiki記事（優先表示）</strong>・<strong>②データベース整理シート／未記事化レコード（DB探索ビュー）</strong>・<strong>③AIエージェント向けデータ層（<code>llms.txt</code> / <code>entities.json</code>）</strong>を自動生成する共同創作基盤の動作サンプルです。
-    </p>
+    </p>)}
     {visibleStats.length > 0 && (
       <p style="margin:0.45rem 0 0; font-size:0.86rem; color:var(--mw-muted);" data-slot="homepage-statistics">
         {visibleStats.map((st, idx) => (
@@ -60,11 +61,11 @@ function formatLabelText(e) {
         ))}
       </p>
     )}
-  </div>
+  </div>}
 
   <div class="mp-grid">
-    <section class="mp-box">
-      <div class="mp-box-header">完成品Wiki記事（優先表示・正本）</div>
+    {isShown('home.articles.heading') && <section class="mp-box">
+      <div class="mp-box-header">{text('home.articles.heading')}</div>
       <div class="mp-box-body">
         <ul>
           {completedArticles.map((e) => {
@@ -80,14 +81,14 @@ function formatLabelText(e) {
           })}
         </ul>
       </div>
-    </section>
+    </section>}
 
-    <section class="mp-box">
-      <div class="mp-box-header">データベース層（整理シート・未記事化レコード）</div>
+    {isShown('home.database.heading') && <section class="mp-box">
+      <div class="mp-box-header">{text('home.database.heading')}</div>
       <div class="mp-box-body">
         {factsheets.length > 0 && (
           <>
-            <div style="font-size:0.84rem; font-weight:700; color:var(--mw-muted); margin-bottom:0.25rem;">DB整理シート</div>
+            <div style="font-size:0.84rem; font-weight:700; color:var(--mw-muted); margin-bottom:0.25rem;">{bodyKindLabel('factsheet')}</div>
             <ul>
               {factsheets.map((e) => (
                 <li>
@@ -101,7 +102,7 @@ function formatLabelText(e) {
         )}
         {dbOnly.length > 0 && (
           <>
-            <div style="font-size:0.84rem; font-weight:700; color:var(--mw-muted); margin-bottom:0.25rem;">DB登録のみ（未記事化）</div>
+            <div style="font-size:0.84rem; font-weight:700; color:var(--mw-muted); margin-bottom:0.25rem;">{bodyKindLabel('none', true)}</div>
             <ul>
               {dbOnly.map((e) => {
                 const lbl = formatLabelText(e);
@@ -119,11 +120,11 @@ function formatLabelText(e) {
         )}
         {config.pages.database && (
           <p style="margin-top:0.75rem;">
-            <a href={`${base}/db/`}>→ DB探索ビューで全件を検索・絞り込みする</a>
+            <a href={`${base}/db/`}>→ {text('database.title')}で全件を検索・絞り込みする</a>
           </p>
         )}
       </div>
-    </section>
+    </section>}
 
     {config.pages.categories && (
       <section class="mp-box">
@@ -140,14 +141,14 @@ function formatLabelText(e) {
             ))}
           </ul>
           <p style="margin-top:0.5rem;">
-            <a href={`${base}/categories/`}>→ 全体のカテゴリツリー（全{db.categories.length}件）を見る</a>
+            <a href={`${base}/categories/`}>→ 全体の{text('categories.title')}（全{db.categories.length}件）を見る</a>
           </p>
         </div>
       </section>
     )}
 
-    <section class="mp-box">
-      <div class="mp-box-header">{authorNsLabel}・編集者・AI向け案内</div>
+    {isShown('home.guide.heading') && <section class="mp-box">
+      <div class="mp-box-header">{text('home.guide.heading').replace('{author}', authorNsLabel)}</div>
       <div class="mp-box-body">
         {profileAuthors.length > 0 && (
           <p style="margin:0 0 0.5rem; font-size:0.88rem;">
@@ -169,13 +170,13 @@ function formatLabelText(e) {
             <li><a href={`${base}/stubs/`}>{stubNsLabel}（赤リンク）と言及元一覧</a></li>
           )}
           {config.pages.media && (
-            <li><a href={`${base}/media/`}>画像・メディア一覧</a></li>
+            <li><a href={`${base}/media/`}>{text('media.title')}</a></li>
           )}
           {config.pages.labels && (
             <li><a href={`${base}/labels/`}>ラベル見本（定義済みラベル一覧）</a></li>
           )}
           {config.pages.recent && (
-            <li><a href={`${base}/recent/`}>最近の更新</a></li>
+            <li><a href={`${base}/recent/`}>{text('recent.title')}</a></li>
           )}
           {config.pages.openIssues && (
             <li><a href={`${base}/open-issues/`}>{openIssuesTitle}</a></li>
@@ -185,6 +186,6 @@ function formatLabelText(e) {
           )}
         </ul>
       </div>
-    </section>
+    </section>}
   </div>
 </BaseLayout>

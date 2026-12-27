@@ -35,6 +35,8 @@ export const DEFAULT_DATABASE = {
 export const DEFAULT_ARTICLE = {
   backlinkMode: 'separate',
   showEmptyFields: false,
+  showEmptySections: true,
+  showDataLinks: true,
 };
 
 export const DEFAULT_RECENT_CHANGES = {
@@ -126,6 +128,8 @@ export function getNormalizedSiteConfig(rawConfig = {}) {
   const article = {
     backlinkMode: rawConfig.article?.backlinkMode || DEFAULT_ARTICLE.backlinkMode,
     showEmptyFields: rawConfig.article?.showEmptyFields ?? DEFAULT_ARTICLE.showEmptyFields,
+    showEmptySections: rawConfig.article?.showEmptySections ?? DEFAULT_ARTICLE.showEmptySections,
+    showDataLinks: rawConfig.article?.showDataLinks ?? DEFAULT_ARTICLE.showDataLinks,
   };
   const rawDefaultLimit = Number(rawConfig.recentChanges?.defaultLimit ?? DEFAULT_RECENT_CHANGES.defaultLimit);
   const rawMaxItems = Number(rawConfig.recentChanges?.maxItems ?? DEFAULT_RECENT_CHANGES.maxItems);
@@ -147,8 +151,8 @@ export function getNormalizedSiteConfig(rawConfig = {}) {
     siteUrl: rawConfig.siteUrl || '',
     basePath: rawConfig.basePath ?? null,
     fallbackSiteOrigin: rawConfig.fallbackSiteOrigin || 'https://example.org',
-    contentLicenseName: rawConfig.contentLicenseName || 'CC BY-SA 4.0',
-    contentLicenseUrl: rawConfig.contentLicenseUrl || 'https://creativecommons.org/licenses/by-sa/4.0/',
+    contentLicenseName: rawConfig.contentLicenseName || '',
+    contentLicenseUrl: rawConfig.contentLicenseUrl || '',
     repositoryUrl: (rawConfig.repositoryUrl || '').replace(/\/+$/, ''),
     repositoryBranch: rawConfig.repositoryBranch || 'main',
     labels: {

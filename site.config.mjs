@@ -22,9 +22,7 @@ export const siteConfig = {
   basePath: null,  // 例: ''（ルート公開）または '/my-wiki'。null の場合は自動算出
   fallbackSiteOrigin: 'https://qhqhterra.github.io',
 
-  // ライセンス表示
-  contentLicenseName: 'CC BY-SA 4.0',
-  contentLicenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
+  // ※ 創作内容のライセンスは、ここではなく data/licenses.yaml に書きます。
 
   // リポジトリURLおよび既定ブランチ（サイドバー・GitHub変更履歴リンクに使用）
   repositoryUrl: 'https://github.com/qhqhTerra/worldbuilding-wiki-kit',
@@ -77,6 +75,10 @@ export const siteConfig = {
     backlinkMode: 'separate',
     // Infobox の未入力項目を「未設定」として表示するか（false の場合は空欄行を非表示）
     showEmptyFields: false,
+    // 中身のない「追加情報・設定履歴」「この項目に言及しているページ」の節を表示するか
+    showEmptySections: true,
+    // ページ下部に、構造化JSONと llms.txt へのリンクを表示するか（ファイル自体は常に生成されます）
+    showDataLinks: true,
   },
 
   // 「最近の更新」（/recent/）の表示・収録件数設定

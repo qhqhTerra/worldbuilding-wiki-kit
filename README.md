@@ -55,7 +55,7 @@ Discord などを一次情報・議論の拠点としつつ、公開側を **Git
 ## 自分の世界へ作り変える最短3ステップ
 
 1. **`site.config.mjs` を編集**: サイト名・左上ロゴ・`labels.authorNamespace`・`pages`（一覧ページの有効／無効）・`profileMode`・`repositoryUrl`・（独自ドメイン時は `siteUrl` / `basePath`）・（本番公開時は `noindexTestMode: false`）を設定します。サイドバーを変えたい場合は `data/navigation.yaml` を置きます。
-2. **`data/` を自分の世界へ差し替え**: `data/entities/`, `data/categories.md`, `data/stubs.yaml`, `data/authors.yaml`, `data/profiles/`, `data/interwiki.yaml` を入れ替えます（全フィールド定義は [`guides/SCHEMA.md`](./guides/SCHEMA.md) を参照）。
+2. **`data/` を自分の世界へ差し替え**: `data/entities/`, `data/categories.md`, `data/stubs.yaml`, `data/authors.yaml`, `data/profiles/`, `data/interwiki.yaml` を入れ替えます。`data/licenses.yaml` はサンプルのライセンス（CC BY-SA 4.0）なので、必ず自分の企画のものに書き換えてください（全フィールド定義は [`guides/SCHEMA.md`](./guides/SCHEMA.md) を参照）。
 3. **GitHub Pages を有効化**: リポジトリの **Settings → Pages → Build and deployment → Source** を **`GitHub Actions`** に切り替えると、`main` ブランチへの反映ごとに自動ビルド＆公開されます。
 
 ---
@@ -71,6 +71,7 @@ Discord などを一次情報・議論の拠点としつつ、公開側を **Git
 | `data/media/`・`data/media.yaml` | 任意：サイト共有画像および画像クレジット台帳（記事固有画像は `data/entities/<id>/` に配置） | 編集者（任意） |
 | `data/marks.yaml`・`data/page_marks.yaml` | 任意：記事タイトル横のページマーク（重要マーク台帳・普通マーク定義） | 管理者・審査者（任意） |
 | `data/labels.yaml`・`data/messages.yaml` | 任意：ページ／節／文中ラベル定義および UI 文言・6段階トーン上書き | 管理者（任意） |
+| `data/licenses.yaml` | 創作内容のライセンスを書く場所（名前と数は自由。ページごとに選べる） | 管理者 |
 | `data/vocabularies.yaml`・`data/infobox.yaml` | 任意：固定語彙バリデーション・種別別 Infobox 項目定義 | 管理者（任意） |
 | `data/navigation.yaml` | 任意：サイドバーの項目・グループ・外部リンク定義（未配置時は標準フォールバック） | 管理者（任意） |
 | `.github/CODEOWNERS.example` | 権限分離（編集者・審査者・管理者）用の GitHub CODEOWNERS ひな型 | 管理者（導入時） |

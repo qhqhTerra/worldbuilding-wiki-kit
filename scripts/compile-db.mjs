@@ -45,6 +45,7 @@ import {
 import { writeExportBundles } from './export-bundles.mjs';
 import { maskCode, mdParser } from './markdown-source.mjs';
 import { applyNamespaceToEntity, createNamespaceIndex, parseNamespaces } from './namespaces.mjs';
+import { licenseToPlainText, parseLicenses, resolveEntityLicense } from './licenses.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -627,25 +628,25 @@ function buildDefaultNavigation(config, basePrefix, messages) {
   const branch = config.repositoryBranch;
   const stubNs = messages['namespace.stub'].text;
   const openIssuesLabel = messages['open_issues.title'].text;
-  const navItems = [{ label: 'メインページ', href: `${basePrefix}/`, external: false }];
+  const navItems = [{ label: messages['main.title'].text, href: `${basePrefix}/`, external: false }];
 
   if (config.pages.database) {
-    navItems.push({ label: 'DB探索ビュー', href: `${basePrefix}/db/`, external: false });
+    navItems.push({ label: messages['database.title'].text, href: `${basePrefix}/db/`, external: false });
   }
   if (config.pages.categories) {
-    navItems.push({ label: 'カテゴリツリー', href: `${basePrefix}/categories/`, external: false });
+    navItems.push({ label: messages['categories.title'].text, href: `${basePrefix}/categories/`, external: false });
   }
   if (config.pages.stubs) {
     navItems.push({ label: `${stubNs}（赤リンク）`, href: `${basePrefix}/stubs/`, external: false });
   }
   if (config.pages.media) {
-    navItems.push({ label: '画像・メディア一覧', href: `${basePrefix}/media/`, external: false });
+    navItems.push({ label: messages['media.title'].text, href: `${basePrefix}/media/`, external: false });
   }
   if (config.pages.labels) {
     navItems.push({ label: 'ラベル見本', href: `${basePrefix}/labels/`, external: false });
   }
   if (config.pages.recent) {
-    navItems.push({ label: '最近の更新', href: `${basePrefix}/recent/`, external: false });
+    navItems.push({ label: messages['recent.title'].text, href: `${basePrefix}/recent/`, external: false });
   }
   if (config.pages.openIssues) {
     navItems.push({ label: openIssuesLabel, href: `${basePrefix}/open-issues/`, external: false });
@@ -1143,9 +1144,9 @@ async function main() {
           source_revision_id: im.source_revision_id || null,
           source_revision_timestamp: im.source_revision_timestamp || null,
           source_permalink: sanitizeHref(im.source_permalink) || null,
-          source_license: im.source_license || im.license || 'CC BY-SA 4.0',
-          license: im.license || 'CC BY-SA 4.0',
-          license_url: sanitizeHref(im.license_url) || config.contentLicenseUrl,
+          source_license: im.source_license || im.license || '',
+          license: im.license || '',
+          license_url: sanitizeHref(im.license_url) || '',
           needs_license_review: Boolean(im.needs_license_review),
           original_contributors: Array.isArray(im.original_contributors) ? im.original_contributors : [],
           quoted_body: im.quoted_body || null,
@@ -1230,6 +1231,11 @@ async function main() {
   }
 
   for (const e of entities) applyNamespaceToEntity(e, namespaces, warnings);
+
+  const licensesRaw = loadYamlSafe(readTextIfExists(path.join(DATA_DIR, 'licenses.yaml')), 'data/licenses.yaml');
+  const licenseConfig = parseLicenses(licensesRaw, config, warnings);
+  const { defaultLicense } = licenseConfig;
+  for (const e of entities) e.resolved_license = resolveEntityLicense(e, licenseConfig, warnings);
   const entityMap = new Map(entities.map((e) => [e.id, e]));
 
   // 5. Parent-child & category memberships
@@ -1812,6 +1818,7 @@ async function main() {
     config,
     messages,
     labels_config: serializableLabelsConfig,
+    default_license: defaultLicense,
     bundles: bundlesManifest,
     base_prefix: basePrefix,
     site_origin: siteOrigin,
@@ -1887,7 +1894,7 @@ async function main() {
       human_body: {
         canonical: true,
         body_kind: e.body_kind,
-        license: config.contentLicenseName,
+        license: licenseToPlainText(e.resolved_license) ?? undefined,
         content_md: e.body_md,
       },
       addenda: {
@@ -1954,7 +1961,7 @@ async function main() {
     }
     reportLines.push(`${pad}- **${cat.name}** [\`${cat.id}\`]${mainTag} — ${cat.entities.length}件`);
     for (const ent of cat.entities) {
-      const state = ent.body_kind === 'article' ? 'Wiki記事' : ent.body_kind === 'factsheet' ? '整理シート' : 'DBのみ';
+      const state = messages[ent.body_kind === 'article' ? 'body_kind.article' : `body_kind.${ent.body_kind}_short`].text;
       reportLines.push(`${pad}  - ${ent.name} (\`${ent.id}\`, ${state})`);
     }
     const nextVisited = new Set(visited);
@@ -2017,13 +2024,22 @@ async function main() {
     return e.canon_level || '—';
   }
 
+  const licenseLines = [];
+  if (licenseToPlainText(defaultLicense)) {
+    const urlNote = defaultLicense.url ? ` (${defaultLicense.url})` : '';
+    licenseLines.push(`> コンテンツライセンス: ${licenseToPlainText(defaultLicense)}${urlNote}`);
+  }
+  if (entities.some((e) => e.resolved_license !== defaultLicense)) {
+    licenseLines.push('> ライセンスが異なるページがあります。各ページの JSON の `layers.human_body.license` を優先してください。');
+  }
+
   const llmsLines = [
     `# ${config.siteName}`,
     '',
     `> ${config.siteSubtitle}`,
     `> ${messages['llms.priority_note'].text}`,
     `> ${messages['llms.canonical_note'].text}`,
-    `> コンテンツライセンス: ${config.contentLicenseName} (${config.contentLicenseUrl})`,
+    ...licenseLines,
     '',
     '## 機械可読データ・探索導線',
     `- 全エンティティ構造化JSON: ${absoluteBase}/entities.json`,
@@ -2031,11 +2047,11 @@ async function main() {
     `- LLM向けまとめバンドル(main出力): ${absoluteBase}/bundles/all-main.md`,
     `- LLM向けバンドル一覧(JSON): ${absoluteBase}/bundles/index.json`,
   ];
-  if (config.pages.database) llmsLines.push(`- DB探索ビュー: ${absoluteBase}/db/`);
+  if (config.pages.database) llmsLines.push(`- ${messages['database.title'].text}: ${absoluteBase}/db/`);
   if (config.pages.categories) llmsLines.push(`- カテゴリ一覧: ${absoluteBase}/categories/`);
-  if (config.pages.media) llmsLines.push(`- 画像・メディア一覧: ${absoluteBase}/media/`);
+  if (config.pages.media) llmsLines.push(`- ${messages['media.title'].text}: ${absoluteBase}/media/`);
   if (config.pages.labels) llmsLines.push(`- ラベル見本: ${absoluteBase}/labels/`);
-  if (config.pages.recent) llmsLines.push(`- 最近の更新: ${absoluteBase}/recent/`);
+  if (config.pages.recent) llmsLines.push(`- ${messages['recent.title'].text}: ${absoluteBase}/recent/`);
   if (config.pages.rss) llmsLines.push(`- RSS フィード: ${absoluteBase}/rss.xml`);
 
   if (
@@ -2061,7 +2077,7 @@ async function main() {
     }
   }
 
-  llmsLines.push('', '## 完成品Wiki記事（優先参照）');
+  llmsLines.push('', `## ${messages['llms.articles.heading'].text}`);
 
   for (const e of completedArticles) {
     const codeTag = e.code ? `[${e.code}] ` : '';
@@ -2070,10 +2086,10 @@ async function main() {
       `- ${codeTag}[${e.name}](${absoluteBase}/wiki/${e.id}) ([JSON](${absoluteBase}/api/wiki/${e.id}.json)) [${formatEntityLabelTag(e)}${parentNote}]`
     );
   }
-  llmsLines.push('', '## データベース層（整理シート・未記事化レコード）');
+  llmsLines.push('', `## ${messages['llms.database.heading'].text}`);
   for (const e of dbSheetsAndRecords) {
     const codeTag = e.code ? `[${e.code}] ` : '';
-    const kindLabel = e.body_kind === 'factsheet' ? '整理シート' : 'DB登録のみ';
+    const kindLabel = messages[e.body_kind === 'factsheet' ? 'body_kind.factsheet_short' : 'body_kind.none'].text;
     llmsLines.push(
       `- ${codeTag}[${e.name}](${absoluteBase}/wiki/${e.id}) ([JSON](${absoluteBase}/api/wiki/${e.id}.json)) [${kindLabel} / ${formatEntityLabelTag(e)}]`
     );

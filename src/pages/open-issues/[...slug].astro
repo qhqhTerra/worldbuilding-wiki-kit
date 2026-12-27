@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import db from '../../generated/db.json';
+import { bodyKindLabel } from '../../lib/messages.mjs';
 
 export function getStaticPaths() {
   if (!db.config.pages.openIssues) return [];
@@ -42,7 +43,7 @@ const pageNotice = messages['open_issues.notice'];
             <td>
               <a class="wiki-link" href={`${base}/wiki/${item.entity_id}`}><strong>{item.entity_name}</strong></a>
               <div style="font-size:0.76rem; color:var(--mw-muted);">
-                {item.body_kind === 'article' ? 'Wiki記事' : 'DB整理シート'}
+                {bodyKindLabel(item.body_kind)}
               </div>
             </td>
             <td>{item.region || '—'}</td>

@@ -1,6 +1,7 @@
 ---
 import '../styles/mediawiki.css';
 import db from '../generated/db.json';
+import { isShown, text } from '../lib/messages.mjs';
 
 interface Props {
   title?: string;
@@ -8,6 +9,8 @@ interface Props {
   alternateJsonPath?: string;
   description?: string;
   noindex?: boolean;
+  /** License of this page. Pages that do not pass it show the default of data/licenses.yaml. */
+  license?: { name: string; url: string | null; text: string } | null;
 }
 
 const config = db.config;
@@ -19,6 +22,7 @@ const {
   alternateJsonPath,
   description = config.siteSubtitle,
   noindex = false,
+  license = db.default_license,
 } = Astro.props;
 
 const base = db.base_prefix || '';
@@ -33,6 +37,7 @@ const headerNotice = config.noindexTestMode
 const showHeaderNotice = Boolean(headerNotice && headerNotice.tone !== 'hidden' && headerNotice.text);
 const stubNsLabel = messages['namespace.stub'].text;
 const openIssuesNavLabel = messages['open_issues.nav_label'].text;
+const licenseParts = license?.text ? license.text.split('{license}') : [];
 ---
 <!doctype html>
 <html lang="ja">
@@ -47,7 +52,7 @@ const openIssuesNavLabel = messages['open_issues.nav_label'].text;
       <link rel="alternate" type="application/json" title="Page Canonical JSON" href={`${base}${alternateJsonPath}`} />
     )}
     {config.pages.rss && (
-      <link rel="alternate" type="application/rss+xml" title={`${config.siteName} - 最近の更新`} href={`${base}/rss.xml`} />
+      <link rel="alternate" type="application/rss+xml" title={`${config.siteName} - ${text('recent.title')}`} href={`${base}/rss.xml`} />
     )}
     <title>{fullTitle}</title>
   </head>
@@ -86,21 +91,21 @@ const openIssuesNavLabel = messages['open_issues.nav_label'].text;
       <div class="mw-main-col">
         <header class="mw-topbar">
           <ul class="mw-tabs" data-slot="topbar-tabs">
-            <li><a class={activeTab === 'main' ? 'active' : ''} href={`${base}/`}>メインページ</a></li>
+            <li><a class={activeTab === 'main' ? 'active' : ''} href={`${base}/`}>{text('main.nav_label')}</a></li>
             {config.pages.database && (
-              <li><a class={activeTab === 'db' ? 'active' : ''} href={`${base}/db/`}>DB探索</a></li>
+              <li><a class={activeTab === 'db' ? 'active' : ''} href={`${base}/db/`}>{text('database.nav_label')}</a></li>
             )}
             {config.pages.categories && (
-              <li><a class={activeTab === 'categories' ? 'active' : ''} href={`${base}/categories/`}>カテゴリ</a></li>
+              <li><a class={activeTab === 'categories' ? 'active' : ''} href={`${base}/categories/`}>{text('categories.nav_label')}</a></li>
             )}
             {config.pages.stubs && (
               <li><a class={activeTab === 'stubs' ? 'active' : ''} href={`${base}/stubs/`}>{stubNsLabel}</a></li>
             )}
             {config.pages.media && (
-              <li><a class={activeTab === 'media' ? 'active' : ''} href={`${base}/media/`}>画像・メディア</a></li>
+              <li><a class={activeTab === 'media' ? 'active' : ''} href={`${base}/media/`}>{text('media.nav_label')}</a></li>
             )}
             {config.pages.recent && (
-              <li><a class={activeTab === 'recent' ? 'active' : ''} href={`${base}/recent/`}>最近の更新</a></li>
+              <li><a class={activeTab === 'recent' ? 'active' : ''} href={`${base}/recent/`}>{text('recent.nav_label')}</a></li>
             )}
             {config.pages.openIssues && (
               <li><a class={activeTab === 'open-issues' ? 'active' : ''} href={`${base}/open-issues/`}>{openIssuesNavLabel}</a></li>
@@ -124,11 +129,14 @@ const openIssuesNavLabel = messages['open_issues.nav_label'].text;
         </main>
 
         <footer class="mw-footer" data-slot="footer">
-          <p>
-            創作本文および設定データ（<code>data/</code>）は特記なき限り
-            <a href={config.contentLicenseUrl}>{config.contentLicenseName}</a> の下で公開されています。
-            任意でAI要約を設置している場合、それは案内補助（非正本）であり、人間の創作本文とは分離されています。
-          </p>
+          {licenseParts.length > 0 && (
+            <p data-slot="license">
+              {licenseParts.map((part, idx) => (
+                <>{idx > 0 && (license.url ? <a href={license.url} rel="license noopener noreferrer">{license.name}</a> : license.name)}{part}</>
+              ))}
+            </p>
+          )}
+          {isShown('footer.notice') && text('footer.notice') && <p>{text('footer.notice')}</p>}
           <p>
             Powered by Astro + Static DB Compiler ({config.siteName})
           </p>

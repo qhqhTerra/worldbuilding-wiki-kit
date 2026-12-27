@@ -1,0 +1,11 @@
+# ライセンスを書く場所（サンプル世界用）
+# licenses の下の名前（ここでは「CC BY-SA 4.0」）と、並べる数は自由です。
+# default は、ページの meta.yaml に license: がないときに使うものです。
+# まだ決めていない場合は、たとえば text に「ライセンスは未定です。」とだけ書いたものを default にします。
+
+default: CC BY-SA 4.0
+
+licenses:
+  CC BY-SA 4.0:
+    text: 創作本文および設定データ（data/）は特記なき限り {license} の下で公開されています。
+    url: https://creativecommons.org/licenses/by-sa/4.0/
