@@ -112,13 +112,17 @@ open_issues.notice:
 既定の文言は `scripts/labels-and-messages.mjs` の `DEFAULT_MESSAGES` にあります。
 
 - ページ名とタブ名：`main.title` / `main.nav_label` / `database.title` / `database.nav_label` / `categories.title` / `categories.nav_label` / `media.title` / `media.nav_label` / `recent.title` / `recent.nav_label`
-- `/db/` の説明と検索欄：`database.subtitle` / `database.search_placeholder`
+- `/db/` の説明、検索欄、件数、並べ替え：`database.subtitle` / `database.search_placeholder` / `database.count`（`{shown}` と `{total}` は件数に置換） / `database.reset_button` / `database.filter_all` / `database.sort.label` / `database.sort.article_priority`（`{article}` は `body_kind.article` の語に置換） / `database.sort.name` / `database.sort.type`
+- `/db/` の表の見出しと絞り込みの名前：`database.fields.name` / `.type` / `.body_kind` / `.region` / `.era` / `.attributes` / `.page_label`（`labels.yaml` の `page.caption` があればそちらを優先） / `.activity_status`。`name` と `activity_status` のほかは、`tone: hidden` で表の列ごと非表示（絞り込みの有無は `site.config.mjs` の `database.filters`）。行の中の語は `database.aliases_label` / `database.activity_label`（`page_label` の列の中に出る）
+- カテゴリの一覧：`categories.subtitle` / `categories.tree_heading` / `categories.report_note`（この3つは `tone: hidden` で非表示） / `categories.id_label`（`tone: hidden` で、一覧と各カテゴリのidを非表示） / `categories.member_count`（`{count}` は件数に置換） / `categories.main_entity_label` / `categories.uncategorized_heading`
+- カテゴリごとのページ：`category.main_entity_label` / `category.children_heading` / `category.no_children`（`tone: hidden` で、下位カテゴリがないときに節ごと非表示） / `category.members_heading`（`{name}` はカテゴリ名に置換） / `category.no_members` / `category.parents_label` / `category.top_label`
+- 画像の一覧：`media.subtitle`（`{count}` は件数に置換。`tone: hidden` で非表示） / `media.columns.preview` / `media.columns.file` / `media.columns.title` / `media.columns.credit` / `media.columns.history`（`file` と `history` は `tone: hidden` で列ごと非表示） / `media.unused` / `media.history_link`
 - 層の呼び方：`body_kind.article` / `body_kind.factsheet` / `body_kind.none`（それぞれ `_long`、`factsheet` と `none` は `_short` もあり。書かなければ同じ語になる）
 - トップページ：`home.intro` / `home.articles.heading` / `home.database.heading` / `home.guide.heading`（`tone: hidden` で欄ごと非表示） / `home.ungrouped_label` / `home.search_button`
 - フッターの補足文：`footer.notice`（`tone: hidden` で非表示。ライセンスの文は `data/licenses.yaml` に書く）
 - 記事ページ：`article.last_edit_label` / `article.primary_author_label` / `article.infobox.id_label`（`tone: hidden` で行ごと非表示） / `article.infobox.aliases_label` / `article.sub_articles.heading` / `article.footnotes.heading` / `article.addenda.heading` / `article.backlinks.heading` / `article.ai_summary.summary`
 - 権利と編集履歴：`article.provenance.heading` / `article.contributors_label` / `article.edit_history.summary` / `article.edit_history.default_role` / `article.recorded_by_label`
-- 画像ごとのページ：`image.page_label` / `image.original_label` / `image.author_label` / `image.license_label` / `image.source_label` / `image.used_in_label` / `image.history_label` / `image.empty_value`
+- 画像ごとのページ（作者、ライセンス、出典、使用しているページ、未記載の語は、画像の一覧でも使う）：`image.page_label` / `image.original_label` / `image.author_label` / `image.license_label` / `image.source_label` / `image.used_in_label` / `image.history_label` / `image.empty_value`
 - `header.notice.test` / `header.notice.public`
 - `article.banner.factsheet` / `article.banner.none`
 - `article.infobox.reviewed_label`

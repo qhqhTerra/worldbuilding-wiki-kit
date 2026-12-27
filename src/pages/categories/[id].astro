@@ -1,7 +1,7 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import db from '../../generated/db.json';
-import { bodyKindLabel, text } from '../../lib/messages.mjs';
+import { bodyKindLabel, isShown, text, textWith } from '../../lib/messages.mjs';
 
 export function getStaticPaths() {
   if (!db.config.pages.categories) return [];
@@ -17,32 +17,32 @@ const children = (category.child_ids || []).map((cid) => catMap[cid]).filter(Boo
 ---
 <BaseLayout title={`${categoryNsLabel}:${category.name}`} activeTab="categories">
   <h1>{categoryNsLabel}:{category.name}</h1>
-  <p class="mw-site-sub">カテゴリID: <code>{category.id}</code></p>
+  {isShown('categories.id_label') && <p class="mw-site-sub">{text('categories.id_label')}: <code>{category.id}</code></p>}
 
   {category.main_entity && (
     <div class="ambox">
-      このカテゴリの代表記事:
+      {text('category.main_entity_label')}:
       <a class={category.main_entity.has_article ? 'wiki-link' : 'wiki-link db-only-link'} href={`${base}/wiki/${category.main_entity.id}`}>
         <strong>{category.main_entity.name}</strong>
       </a>
     </div>
   )}
 
-  <h2>下位カテゴリ</h2>
+  {(children.length > 0 || isShown('category.no_children')) && <h2>{text('category.children_heading')}</h2>}
   {children.length > 0 ? (
     <ul>
       {children.map((ch) => (
         <li>
           <a href={`${base}/categories/${ch.id}`}>{ch.name}</a>
-          <span style="color:var(--mw-muted);">（所属 {ch.entities.length}件）</span>
+          <span style="color:var(--mw-muted);">（{textWith('categories.member_count', { count: ch.entities.length })}）</span>
         </li>
       ))}
     </ul>
-  ) : (
-    <p style="color:var(--mw-muted);">下位カテゴリはありません。</p>
+  ) : isShown('category.no_children') && (
+    <p style="color:var(--mw-muted);">{text('category.no_children')}</p>
   )}
 
-  <h2>カテゴリ「{category.name}」に属するページ</h2>
+  <h2>{textWith('category.members_heading', { name: category.name })}</h2>
   {category.entities?.length > 0 ? (
     <ul>
       {category.entities.map((ent) => (
@@ -57,11 +57,11 @@ const children = (category.child_ids || []).map((cid) => catMap[cid]).filter(Boo
       ))}
     </ul>
   ) : (
-    <p style="color:var(--mw-muted);">直接所属するページはありません。</p>
+    <p style="color:var(--mw-muted);">{text('category.no_members')}</p>
   )}
 
   <div class="catlinks">
-    上位カテゴリ:
+    {text('category.parents_label')}:
     {parents.length > 0 ? (
       <ul>
         {parents.map((p) => (
@@ -69,7 +69,7 @@ const children = (category.child_ids || []).map((cid) => catMap[cid]).filter(Boo
         ))}
       </ul>
     ) : (
-      <span><a href={`${base}/categories/`}>最上位（{text('categories.title')}）</a></span>
+      <span><a href={`${base}/categories/`}>{text('category.top_label')}（{text('categories.title')}）</a></span>
     )}
   </div>
 </BaseLayout>

@@ -1625,6 +1625,7 @@ aliases: [別名]
 last_major_edit: "2026-01-02"
 primary_author: someone
 reviewed_by: someone
+activity_status: active
 contributors: [{ author: someone }]
 ideas: [{ text: 案 }]
 deprecated_notes: [{ text: 旧 }]
@@ -1634,7 +1635,7 @@ edit_history: [{ date: "2026-01-02", editor: someone, recorded_by: helper, summa
       sub: { meta: 'name: S\nparent_id: full\ncategories: [c]' },
       sheet: { meta: 'name: D', body: '項目' },
     }, {
-      'categories.md': '- C [id: c]\n',
+      'categories.md': '- C [id: c, main: full]\n  - D [id: d]\n',
       'labels.yaml': 'inline:\n  要検討: { list: true }\n',
       'messages.yaml': Object.keys(DEFAULT_MESSAGES).map((k) => `${k}: "<<${k}>>"`).join('\n'),
     });
@@ -1653,6 +1654,9 @@ edit_history: [{ date: "2026-01-02", editor: someone, recorded_by: helper, summa
     const small = writeWorld({
       a: {
         meta: `name: A
+region: 北
+era: 古代
+categories: [c]
 edit_history:
   - { date: "2026-01-03", role: 寄稿者, editor: 甲, summary: 執筆 }
   - { date: "2026-01-02", editor: 乙, summary: 修正 }`,
@@ -1661,9 +1665,15 @@ edit_history:
     }, {
       'messages.yaml': `body_kind.article: 読みもの
 article.edit_history.default_role: 更新者
-${['home.intro', 'home.articles.heading', 'home.guide.heading', 'article.infobox.id_label'].map((k) => `${k}: { tone: hidden }`).join('\n')}`,
+database.fields.type: 分類
+database.count: "{total}件中 {shown}件"
+media.subtitle: 画像は{count}枚
+${['home.intro', 'home.articles.heading', 'home.guide.heading', 'article.infobox.id_label', 'database.fields.body_kind', 'database.fields.era', 'database.fields.attributes', 'database.fields.page_label', 'media.columns.file', 'media.columns.history', 'categories.subtitle', 'categories.id_label', 'categories.report_note', 'category.no_children'].map((k) => `${k}: { tone: hidden }`).join('\n')}`,
+      'categories.md': '- C [id: c]\n',
     });
     worlds.push(small);
+    fs.mkdirSync(path.join(small, 'media'));
+    fs.writeFileSync(path.join(small, 'media/b.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>', 'utf-8');
     html = build(small, "noindexTestMode: false, homepage: { showStatistics: false }, article: { showEmptySections: false, showDataLinks: false }");
     assert.ok(html.includes('公開モード'));
     assert.ok(html.includes('寄稿者: 甲 — 執筆'), 'role of an entry');
@@ -1672,6 +1682,15 @@ ${['home.intro', 'home.articles.heading', 'home.guide.heading', 'article.infobox
     for (const gone of ['Wiki記事（完成品）</option>', '動作サンプルです', '優先表示・正本', 'AI向け案内', 'ID / 種別', '追加情報・設定履歴', 'この項目に言及しているページ', 'このページの構造化JSON', 'CC BY-SA', 'data-slot="license"']) {
       assert.ok(!html.includes(gone), `still shown: ${gone}`);
     }
+    const page = (p) => fs.readFileSync(path.join(dir, 'dist', p, 'index.html'), 'utf-8').split('<main')[1];
+    const headings = (p) => [...page(p).matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((m) => m[1]);
+    assert.deepEqual(headings('db'), ['名称', '分類', '地域'], 'hidden columns of /db/');
+    assert.equal(page('db').match(/<tr data-search[\s\S]*?<\/tr>/)[0].match(/<td/g).length, 3, 'cells follow the columns');
+    assert.ok(page('db').includes('分類：すべて') && page('db').includes('1件中 1件'));
+    assert.deepEqual(headings('media'), ['プレビュー', 'タイトル・説明', '作者・ライセンス・出典', '使用しているページ'], 'hidden columns of /media/');
+    assert.ok(page('media').includes('画像は1枚') && page('media').includes('b.svg') && !page('media').includes('data/media/'));
+    assert.ok(page('categories').includes('（所属 1件）') && !/data\/categories\.md|<code>c<\/code>/.test(page('categories')));
+    assert.ok(!/カテゴリID|下位カテゴリ/.test(page('categories/c')));
   } finally {
     cleanupDir(dir);
     worlds.forEach(cleanupDir);

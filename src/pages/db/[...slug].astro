@@ -1,7 +1,7 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import db from '../../generated/db.json';
-import { bodyKindLabel, text } from '../../lib/messages.mjs';
+import { bodyKindLabel, isShown, text, textWith } from '../../lib/messages.mjs';
 import { orderValues } from '../../lib/sort.mjs';
 
 export function getStaticPaths() {
@@ -10,7 +10,7 @@ export function getStaticPaths() {
 }
 
 const config = db.config;
-const labelsConfig = db.labels_config || { page: { caption: '区分', values: [] } };
+const labelsConfig = db.labels_config || { page: { caption: '', values: [] } };
 const base = db.base_prefix || '';
 const valuesOf = (field) => orderValues(field, db.entities.map((e) => e[field]));
 const regions = valuesOf('region');
@@ -29,7 +29,13 @@ for (const e of db.entities) {
   }
 }
 const pageLabelOptions = Array.from(pageLabelOptionMap.entries()).map(([id, text]) => ({ id, text }));
-const pageLabelCaption = labelsConfig.page?.caption || '区分';
+const pageLabelCaption = labelsConfig.page?.caption || text('database.fields.page_label');
+
+const field = (key) => text(`database.fields.${key}`);
+const hasColumn = (key) => isShown(`database.fields.${key}`);
+const allOf = (label) => `${label}：${text('database.filter_all')}`;
+const sortOption = (label) => `${text('database.sort.label')}：${label}`;
+const placeColumn = ['region', 'era'].filter(hasColumn); // region and era share one column
 
 const activeFilters = config.database.filters;
 const defaultSort = config.database.defaultSort || 'article_priority';
@@ -66,7 +72,7 @@ function formatHighlights(e) {
       if (fkey === 'body_kind') {
         return (
           <select id="filter-state" data-param="body_kind">
-            <option value="">層・状態：すべて</option>
+            <option value="">{allOf(field('body_kind'))}</option>
             <option value="article">{bodyKindLabel('article', true)}のみ</option>
             <option value="factsheet">{bodyKindLabel('factsheet')}</option>
             <option value="none">{bodyKindLabel('none', true)}</option>
@@ -76,7 +82,7 @@ function formatHighlights(e) {
       if (fkey === 'type') {
         return (
           <select id="filter-type" data-param="type">
-            <option value="">種別：すべて</option>
+            <option value="">{allOf(field('type'))}</option>
             {types.map((t) => <option value={t}>{t}</option>)}
           </select>
         );
@@ -84,7 +90,7 @@ function formatHighlights(e) {
       if (fkey === 'region') {
         return (
           <select id="filter-region" data-param="region">
-            <option value="">地域：すべて</option>
+            <option value="">{allOf(field('region'))}</option>
             {regions.map((r) => <option value={r}>{r}</option>)}
           </select>
         );
@@ -92,7 +98,7 @@ function formatHighlights(e) {
       if (fkey === 'era') {
         return (
           <select id="filter-era" data-param="era">
-            <option value="">時代：すべて</option>
+            <option value="">{allOf(field('era'))}</option>
             {eras.map((er) => <option value={er}>{er}</option>)}
           </select>
         );
@@ -100,7 +106,7 @@ function formatHighlights(e) {
       if (fkey === 'activity_status' && activityStatuses.length > 0) {
         return (
           <select id="filter-activity" data-param="activity_status">
-            <option value="">稼働状態：すべて</option>
+            <option value="">{allOf(field('activity_status'))}</option>
             {activityStatuses.map((st) => <option value={st}>{st}</option>)}
           </select>
         );
@@ -108,7 +114,7 @@ function formatHighlights(e) {
       if ((fkey === 'page_label' || fkey === 'canon_level') && pageLabelOptions.length > 0) {
         return (
           <select id="filter-page-label" data-param="page_label">
-            <option value="">{pageLabelCaption}：すべて</option>
+            <option value="">{allOf(pageLabelCaption)}</option>
             {pageLabelOptions.map((opt) => <option value={opt.id}>{opt.text}</option>)}
           </select>
         );
@@ -117,27 +123,27 @@ function formatHighlights(e) {
     })}
 
     <select id="sort-by">
-      <option value="article_priority" selected={defaultSort === 'article_priority'}>並べ替え：完成品{bodyKindLabel('article')}優先</option>
-      <option value="name" selected={defaultSort === 'name'}>並べ替え：名称順</option>
-      <option value="type" selected={defaultSort === 'type'}>並べ替え：種別順</option>
+      <option value="article_priority" selected={defaultSort === 'article_priority'}>{sortOption(textWith('database.sort.article_priority', { article: bodyKindLabel('article') }))}</option>
+      <option value="name" selected={defaultSort === 'name'}>{sortOption(text('database.sort.name'))}</option>
+      <option value="type" selected={defaultSort === 'type'}>{sortOption(text('database.sort.type'))}</option>
     </select>
 
-    <button type="button" id="db-reset" class="rc-btn">条件をリセット</button>
+    <button type="button" id="db-reset" class="rc-btn">{text('database.reset_button')}</button>
   </div>
 
-  <p id="db-count" style="font-size:0.84rem; color:var(--mw-muted); margin:0 0 0.5rem;">
-    表示中: {db.entities.length} / {db.entities.length}件
+  <p id="db-count" data-template={text('database.count')} style="font-size:0.84rem; color:var(--mw-muted); margin:0 0 0.5rem;">
+    {textWith('database.count', { shown: db.entities.length, total: db.entities.length })}
   </p>
 
   <table class="wikitable">
     <thead>
       <tr>
-        <th>名称</th>
-        <th>種別</th>
-        <th>層・状態</th>
-        <th>地域 / 時代</th>
-        <th>主な属性</th>
-        <th>{pageLabelCaption}</th>
+        <th>{field('name')}</th>
+        {hasColumn('type') && <th>{field('type')}</th>}
+        {hasColumn('body_kind') && <th>{field('body_kind')}</th>}
+        {placeColumn.length > 0 && <th>{placeColumn.map(field).join(' / ')}</th>}
+        {hasColumn('attributes') && <th>{field('attributes')}</th>}
+        {hasColumn('page_label') && <th>{pageLabelCaption}</th>}
       </tr>
     </thead>
     <tbody id="db-rows">
@@ -186,25 +192,27 @@ function formatHighlights(e) {
                 <strong>{e.name}</strong>
               </a>
               {e.aliases?.length > 0 && (
-                <div style="font-size:0.78rem; color:var(--mw-muted);">別名: {e.aliases.join('、')}</div>
+                <div style="font-size:0.78rem; color:var(--mw-muted);">{text('database.aliases_label')}: {e.aliases.join('、')}</div>
               )}
             </td>
-            <td><code>{e.type || '—'}</code></td>
-            <td>{kindLabel}</td>
-            <td>{e.region || '—'} / {e.era || '—'}</td>
-            <td style="font-size:0.84rem;">{formatHighlights(e)}</td>
-            <td>
-              {visibleLabels.length > 0 ? (
-                <div style="display:flex; flex-wrap:wrap; gap:0.2rem;">
-                  {visibleLabels.map((lbl) => (
-                    <span class={`mw-label mw-tone-${lbl.tone}`}>{lbl.text}</span>
-                  ))}
-                </div>
-              ) : (
-                <span style="color:var(--mw-muted);">—</span>
-              )}
-              {e.activity_status && <div style="font-size:0.78rem; color:var(--mw-muted);">稼働: {e.activity_status}</div>}
-            </td>
+            {hasColumn('type') && <td><code>{e.type || '—'}</code></td>}
+            {hasColumn('body_kind') && <td>{kindLabel}</td>}
+            {placeColumn.length > 0 && <td>{placeColumn.map((key) => e[key] || '—').join(' / ')}</td>}
+            {hasColumn('attributes') && <td style="font-size:0.84rem;">{formatHighlights(e)}</td>}
+            {hasColumn('page_label') && (
+              <td>
+                {visibleLabels.length > 0 ? (
+                  <div style="display:flex; flex-wrap:wrap; gap:0.2rem;">
+                    {visibleLabels.map((lbl) => (
+                      <span class={`mw-label mw-tone-${lbl.tone}`}>{lbl.text}</span>
+                    ))}
+                  </div>
+                ) : (
+                  <span style="color:var(--mw-muted);">—</span>
+                )}
+                {e.activity_status && <div style="font-size:0.78rem; color:var(--mw-muted);">{text('database.activity_label')}: {e.activity_status}</div>}
+              </td>
+            )}
           </tr>
         );
       })}
@@ -327,7 +335,9 @@ function formatHighlights(e) {
       });
 
       if (countEl) {
-        countEl.textContent = `表示中: ${visibleCount} / ${rows.length}件`;
+        countEl.textContent = (countEl.dataset.template || '')
+          .replaceAll('{shown}', String(visibleCount))
+          .replaceAll('{total}', String(rows.length));
       }
       if (shouldSyncUrl) syncUrl();
     }

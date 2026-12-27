@@ -1,7 +1,7 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import db from '../../generated/db.json';
-import { text } from '../../lib/messages.mjs';
+import { isShown, text, textWith } from '../../lib/messages.mjs';
 
 export function getStaticPaths() {
   if (!db.config.pages.categories) return [];
@@ -27,11 +27,15 @@ const treeRows = (db.category_root_ids || []).flatMap((rid) => buildTreeItems(ri
 ---
 <BaseLayout title={text('categories.title')} activeTab="categories">
   <h1>{text('categories.title')}</h1>
-  <p class="mw-site-sub">
-    <code>data/categories.md</code> から自動構築された分類階層（記事とカテゴリを分離管理）
-  </p>
+  {isShown('categories.subtitle') && (
+    <p class="mw-site-sub">
+      {text('categories.subtitle') || (
+        <><code>data/categories.md</code> から自動構築された分類階層（記事とカテゴリを分離管理）</>
+      )}
+    </p>
+  )}
 
-  <h2>階層一覧</h2>
+  {isShown('categories.tree_heading') && <h2>{text('categories.tree_heading')}</h2>}
   {treeRows.length > 0 ? (
     <ul style="list-style:none; padding-left:0;">
       {treeRows.map((row) => (
@@ -39,11 +43,11 @@ const treeRows = (db.category_root_ids || []).flatMap((rid) => buildTreeItems(ri
           {row.depth > 0 && <span style="color:var(--mw-muted);">└ </span>}
           <a href={`${base}/categories/${row.cat.id}`}><strong>{row.cat.name}</strong></a>
           <span style="color:var(--mw-muted); font-size:0.84rem;">
-            {' '}（<code>{row.cat.id}</code> ／ 所属 {row.cat.entities.length}件）
+            {' '}（{isShown('categories.id_label') && <><code>{row.cat.id}</code> ／ </>}{textWith('categories.member_count', { count: row.cat.entities.length })}）
           </span>
           {row.cat.main_entity && (
             <span style="font-size:0.84rem;">
-              {' '}— 代表記事: <a class={row.cat.main_entity.has_article ? 'wiki-link' : 'wiki-link db-only-link'} href={`${base}/wiki/${row.cat.main_entity.id}`}>{row.cat.main_entity.name}</a>
+              {' '}— {text('categories.main_entity_label')}: <a class={row.cat.main_entity.has_article ? 'wiki-link' : 'wiki-link db-only-link'} href={`${base}/wiki/${row.cat.main_entity.id}`}>{row.cat.main_entity.name}</a>
             </span>
           )}
         </li>
@@ -55,7 +59,7 @@ const treeRows = (db.category_root_ids || []).flatMap((rid) => buildTreeItems(ri
 
   {db.uncategorized_entities?.length > 0 && (
     <section>
-      <h2>未分類エンティティ</h2>
+      <h2>{text('categories.uncategorized_heading')}</h2>
       <ul>
         {db.uncategorized_entities.map((u) => (
           <li><a class="wiki-link" href={`${base}/wiki/${u.id}`}>{u.name}</a></li>
@@ -64,9 +68,15 @@ const treeRows = (db.category_root_ids || []).flatMap((rid) => buildTreeItems(ri
     </section>
   )}
 
-  <div class="mw-provenance">
-    LLMにカテゴリ再編を相談する際は、自動生成された
-    <a href={`${base}/category-report.md`}>category-report.md</a>
-    と <code>data/categories.md</code> を渡してください。
-  </div>
+  {isShown('categories.report_note') && (
+    <div class="mw-provenance">
+      {text('categories.report_note') || (
+        <>
+          LLMにカテゴリ再編を相談する際は、自動生成された
+          <a href={`${base}/category-report.md`}>category-report.md</a>
+          と <code>data/categories.md</code> を渡してください。
+        </>
+      )}
+    </div>
+  )}
 </BaseLayout>
