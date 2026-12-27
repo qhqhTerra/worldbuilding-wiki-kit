@@ -82,3 +82,27 @@ export function createNamespaceIndex(namespaces, entities) {
     },
   };
 }
+
+/**
+ * Reports aliases that lead to only one of the pages listing them. Articles and each namespace are separate groups.
+ * An alias that is also the name (or article id) of a page is not reported, because that page is the target.
+ */
+export function warnSharedAliases(entities, warnings) {
+  const keyOf = (e, term) => JSON.stringify([e.base_name ? e.namespace : '', term]);
+  const pages = new Set(entities.flatMap((e) => (e.base_name ? [keyOf(e, e.base_name)] : [keyOf(e, e.id), keyOf(e, e.name)])));
+  const owners = new Map();
+  for (const e of entities) {
+    for (const alias of new Set(e.aliases.filter(Boolean))) {
+      const key = keyOf(e, alias);
+      if (!pages.has(key)) owners.set(key, [...(owners.get(key) || []), e]);
+    }
+  }
+  for (const [key, sharing] of owners) {
+    if (sharing.length < 2) continue;
+    const [namespace, alias] = JSON.parse(key);
+    const target = namespace ? `${namespace}:${alias}` : alias;
+    warnings.push(
+      `[WARN] Alias "${alias}" is shared by ${sharing.map((e) => `"${e.id}"`).join(', ')}; [[${target}]] links to "${sharing[0].id}" (write the page name to reach the others).`
+    );
+  }
+}

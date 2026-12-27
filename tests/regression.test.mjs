@@ -1929,6 +1929,42 @@ body_kind: article
   }
 });
 
+test('20. Aliases: a page name wins over an alias in any order, and shared aliases are reported', () => {
+  const dir = createIsolatedCopy();
+  let world;
+  try {
+    world = writeWorld({
+      // The alias is loaded first for 甲大陸, and the page of that name is loaded first for 乙大陸
+      a_kou_state: { meta: 'name: 甲州\naliases: [甲大陸, 甲]\nlink_mode: explicit_only', body: '州。' },
+      z_kou_land: { meta: 'name: 甲大陸\nlink_mode: explicit_only', body: '大陸。' },
+      a_otsu_land: { meta: 'name: 乙大陸\nlink_mode: explicit_only', body: '大陸。' },
+      z_otsu_state: { meta: 'name: 乙州\naliases: [乙大陸, 乙]\nlink_mode: explicit_only', body: '州。' },
+      share_1: { meta: 'name: 丙国\naliases: [丙, 丙]\nlink_mode: explicit_only', body: '国。' },
+      share_2: { meta: 'name: 丙人\naliases: [丙]\nlink_mode: explicit_only', body: '人。' },
+      // An id still comes before a name and an alias
+      a_id_alias: { meta: 'name: 丁国\naliases: [z_id_page]\nlink_mode: explicit_only', body: '国。' },
+      z_id_page: { meta: 'name: 戊国\nlink_mode: explicit_only', body: '国。' },
+      // Namespaced pages form their own group: the same alias in an article is not a conflict
+      'db-1': { meta: 'name: 己国\nnamespace: db\naliases: [己, 甲]', body: '項目。' },
+      'db-2': { meta: 'name: 己人\nnamespace: db\naliases: [己]', body: '項目。' },
+      // A disabled page is never a target, so it does not share anything
+      off: { meta: 'name: 休止\naliases: [乙]\nlink_mode: disabled', body: '休止。' },
+      links: { meta: 'name: リンク元', body: '[[甲大陸]] [[甲]] [[乙大陸]] [[乙]] [[丙]] [[丙人]] [[z_id_page]] [[db:己]]' },
+    }, { 'namespaces.yaml': 'namespaces:\n  - { id: db, name: 資料, fallback: true }\n' });
+    const { get, warnings } = compileWorld(dir, world);
+    const targets = [...get('links').body_html.matchAll(/\/wiki\/([^"]+)"/g)].map((m) => m[1]);
+    assert.deepEqual(targets, ['z_kou_land', 'a_kou_state', 'a_otsu_land', 'z_otsu_state', 'share_1', 'share_2', 'z_id_page', 'db-1']);
+
+    const shared = warnings.split('\n').filter((w) => w.includes('is shared by'));
+    assert.equal(shared.length, 2, shared.join('\n'));
+    assert.match(shared[1], /Alias "丙" is shared by "share_1", "share_2"; \[\[丙\]\] links to "share_1"/);
+    assert.match(shared[0], /Alias "己" is shared by "db-1", "db-2"; \[\[db:己\]\] links to "db-1"/);
+  } finally {
+    cleanupDir(dir);
+    if (world) cleanupDir(world);
+  }
+});
+
 // Optional: `npm test -- 3 14` runs only the tests with those numbers
 const onlyNumbers = new Set(process.argv.slice(2));
 

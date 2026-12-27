@@ -23,7 +23,7 @@ canonical_html_policy: scripts/html-sanitizer.mjs
 | `type` | — | string | 種別（例：`country`, `continent`, `landform`, `sea`, `person`, `event`, `organization` 等、自由） |
 | `namespace` | — | string | 任意：`data/namespaces.yaml` に定義した名前空間の `id`。ページ名の頭に「名前空間名:」が付き、同名の記事とは別のページになります。`name` と `aliases` には頭の語を書きません。名前や別名だけの `[[...]]` や自動リンクの行き先にはなりません（詳細は「7. その他のマスタファイルと表示設定」） |
 | `code` | — | string | 任意の整理番号（例：`C1`, `G1`, `E01`） |
-| `aliases` | — | string[] | 作中別名・略称（`link_mode: auto` 時は自動リンク対象。他エンティティと重複した場合は曖昧語として自動リンク保留＋警告） |
+| `aliases` | — | string[] | 作中別名・略称（`link_mode: auto` 時は自動リンク対象。他エンティティと重複した場合は曖昧語として自動リンク保留＋警告）。`[[別名]]` でもリンクできます。同じ名前のページがあれば、別名よりそのページを優先します。同じ別名を複数のページが持つときは、先に読み込んだページへつなぎ、警告します |
 | `deprecated_aliases` | — | string[] | 旧称・誤記・禁止語（`/db/` 検索逆引きのみ対象。**自動リンクには使わない**）。**※この欄は公開 HTML の検索属性に含まれます。公開してはならない抹消語や個人情報はここに入れず、公開データ自体から除外してください** |
 | `link_mode` | — | string | `auto`（既定・自動リンク可） / `explicit_only`（`[[...]]` 明示時のみ） / `disabled` |
 | `labels` | — | string \| string[] | 任意：`data/labels.yaml` の `page` に定義したページラベル ID の配列（複数指定可。例：`[canonical]`, `[provisional, draft]`）。未定義 ID は `muted` トーンで生 ID 表示＋警告 |

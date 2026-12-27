@@ -45,7 +45,7 @@ import {
 } from './vocab-and-infobox.mjs';
 import { writeExportBundles } from './export-bundles.mjs';
 import { maskCode, mdParser } from './markdown-source.mjs';
-import { applyNamespaceToEntity, createNamespaceIndex, parseNamespaces } from './namespaces.mjs';
+import { applyNamespaceToEntity, createNamespaceIndex, parseNamespaces, warnSharedAliases } from './namespaces.mjs';
 import { createEntityComparator, resolveSortLocale } from './sorting.mjs';
 import { licenseToPlainText, parseLicenses, resolveEntityLicense } from './licenses.mjs';
 
@@ -1385,32 +1385,27 @@ async function main() {
     autoCandidates.get(term).set(info.target_id, info);
   }
 
+  const linkInfos = new Map(
+    entities.map((e) => [e.id, { target_id: e.id, has_article: e.has_article, is_stub: false, note: '' }])
+  );
+  const linkableEntities = entities.filter((e) => e.link_mode !== 'disabled');
+  const coverTerm = (term, e) => {
+    if (!term) return;
+    if (!entityCoveredTerms.has(term)) entityCoveredTerms.set(term, e.id);
+    if (!explicitLookup.has(term)) explicitLookup.set(term, linkInfos.get(e.id));
+  };
+
+  // [[X]] looks for ids, then page names, then aliases, so an alias never hides the page that is named X
+  for (const e of linkableEntities) explicitLookup.set(e.id, linkInfos.get(e.id));
+  for (const e of linkableEntities) coverTerm(e.name, e);
+  for (const e of linkableEntities) {
+    if (!e.base_name) e.aliases.forEach((alias) => coverTerm(alias, e));
+  }
+  warnSharedAliases(linkableEntities, warnings);
+
   for (const e of entities) {
-    const mode = e.link_mode || 'auto';
-    const allowAutoByLabel = e.autolink_allowed !== false;
-    const info = {
-      target_id: e.id,
-      has_article: e.has_article,
-      is_stub: false,
-      note: '',
-    };
-
-    if (mode !== 'disabled') {
-      explicitLookup.set(e.id, info);
-      for (const candidate of linkTermsOf(e)) {
-        if (!candidate) continue;
-        if (!entityCoveredTerms.has(candidate)) entityCoveredTerms.set(candidate, e.id);
-        if (!explicitLookup.has(candidate)) {
-          explicitLookup.set(candidate, info);
-        }
-      }
-    }
-
-    if (mode === 'auto' && allowAutoByLabel) {
-      for (const term of linkTermsOf(e)) {
-        registerAutoCandidate(term, info);
-      }
-    }
+    if ((e.link_mode || 'auto') !== 'auto' || e.autolink_allowed === false) continue;
+    for (const term of linkTermsOf(e)) registerAutoCandidate(term, linkInfos.get(e.id));
   }
 
   const promotedStubIds = new Set();
