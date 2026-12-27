@@ -334,7 +334,24 @@ function createFallbackMarker(namespaceIndex, selfId, basePrefix) {
   };
 }
 
-/** Resolve [[target]] / [[target|label]]. Expects code to be masked. */
+/**
+ * Split "page#section" into the page and an "#anchor". The section is written as the heading text;
+ * characters that cannot appear inside [[ ]] may be percent-encoded (%5B, %5D, %7C).
+ */
+function splitSectionTarget(targetKey) {
+  const at = targetKey.indexOf('#');
+  if (at < 0) return { pageKey: targetKey, fragment: '' };
+  let section = targetKey.slice(at + 1);
+  try {
+    section = decodeURIComponent(section);
+  } catch {
+    // A plain "%" in the heading: use the text as written
+  }
+  const fragment = section.trim() ? `#${encodeURIComponent(makeHeadingAnchor(section, new Set()))}` : '';
+  return { pageKey: targetKey.slice(0, at).trim(), fragment };
+}
+
+/** Resolve [[target]] / [[target|label]] / [[target#section]] / [[#section]]. Expects code to be masked. */
 function resolveExplicitLinks(mdBody, ctx) {
   const {
     selfId,
@@ -370,19 +387,24 @@ function resolveExplicitLinks(mdBody, ctx) {
     }
 
     // [[db:X]] and [[<namespace name>:X]] point at that namespace only, so they never fall back to another one
-    const direct = lookupMap.get(targetKey);
-    const namespaced = direct && !direct.is_stub ? null : namespaceIndex.parseTarget(targetKey);
+    // A page whose own name contains "#" wins over the "page#section" reading
+    const { pageKey, fragment } = lookupMap.has(targetKey) ? { pageKey: targetKey, fragment: '' } : splitSectionTarget(targetKey);
+    if (!pageKey && fragment) {
+      return emit(`<a class="wiki-link" href="${fragment}">${escapeHtml((rawLabel || targetKey.slice(1)).trim())}</a>`);
+    }
+    const direct = lookupMap.get(pageKey);
+    const namespaced = direct && !direct.is_stub ? null : namespaceIndex.parseTarget(pageKey);
     const info = namespaced ? namespaced.page : direct;
     const label = (rawLabel || namespaced?.title || targetKey).trim();
 
     if (info && !info.is_stub) {
-      if (info.target_id === selfId) return escapeHtml(label);
+      if (info.target_id === selfId) return fragment ? emit(`<a class="wiki-link" href="${fragment}">${escapeHtml(label)}</a>`) : escapeHtml(label);
       linkedIds.add(info.target_id);
       const cls = info.has_article ? 'wiki-link' : 'wiki-link db-only-link';
-      return emit(`<a class="${cls}" href="${basePrefix}/wiki/${info.target_id}">${escapeHtml(label)}</a>`);
+      return emit(`<a class="${cls}" href="${basePrefix}/wiki/${info.target_id}${fragment}">${escapeHtml(label)}</a>`);
     }
 
-    const marks = namespaced ? { found: false, html: '' } : fallbackMarker.render([targetKey, ...(info?.terms || [])]);
+    const marks = namespaced ? { found: false, html: '' } : fallbackMarker.render([pageKey, ...(info?.terms || [])]);
     if (info) {
       linkedIds.add(info.target_id);
       return emit(renderStubMarkup(escapeHtml(label), info.target_id, info.note, basePrefix, stubsPageEnabled) + marks.html);
@@ -2063,6 +2085,13 @@ async function main() {
     licenseLines.push('> ライセンスが異なるページがあります。各ページの JSON の `layers.human_body.license` を優先してください。');
   }
 
+  // Agents that only read all-main.md would conclude that the separated content does not exist
+  const separateCount = bundlesManifest.files.find((f) => f.path === 'bundles/all-separate.md')?.count || 0;
+  const separateLabels = [...labelsConfig.section, ...labelsConfig.page.values].filter((l) => l.export === 'separate').map((l) => l.text);
+  const separateBundleLine = separateCount > 0
+    ? [`- main出力に入っていない内容${separateLabels.length > 0 ? `（${separateLabels.join('、')}）` : ''}: ${absoluteBase}/bundles/all-separate.md — main出力に見つからないことは、ここも確かめてから「ない」と判断してください`]
+    : [];
+
   const llmsLines = [
     `# ${config.siteName}`,
     '',
@@ -2075,6 +2104,7 @@ async function main() {
     `- 全エンティティ構造化JSON: ${absoluteBase}/entities.json`,
     `- カテゴリ所属レポート(Markdown): ${absoluteBase}/category-report.md`,
     `- LLM向けまとめバンドル(main出力): ${absoluteBase}/bundles/all-main.md`,
+    ...separateBundleLine,
     `- LLM向けバンドル一覧(JSON): ${absoluteBase}/bundles/index.json`,
   ];
   if (config.pages.database) llmsLines.push(`- ${messages['database.title'].text}: ${absoluteBase}/db/`);

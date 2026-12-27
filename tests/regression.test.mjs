@@ -1965,6 +1965,41 @@ test('20. Aliases: a page name wins over an alias in any order, and shared alias
   }
 });
 
+test('21. Section links: [[page#heading]] reaches the heading, and llms.txt points at the separated bundle', () => {
+  const dir = createIsolatedCopy();
+  let world;
+  try {
+    world = writeWorld({
+      land: { meta: 'name: 甲国\nlink_mode: explicit_only', body: '## 概要\n\n文。\n\n### [12] 乙州 & 丙\n\n文。\n\n## 概要\n\n[[#概要|上へ]] [[甲国#概要_2|ここ]] [[甲国]]\n\n## 噂\n\n噂の文。' },
+      sharp: { meta: 'name: 丁#1\nlink_mode: explicit_only', body: '文。' },
+      'db-1': { meta: 'name: 戊国\nnamespace: db', body: '## 歴史\n\n文。' },
+      links: { meta: 'name: リンク元', body: '[[甲国#概要]] [[land#%5B12%5D 乙州 & 丙|州]] [[丁#1]] [[db:戊国#歴史|史]] [[戊国#歴史]] [[無い国#歴史]] [[甲国#]] [[甲国#100%]]' },
+    }, {
+      'namespaces.yaml': 'namespaces:\n  - { id: db, name: 資料, fallback: true }\n',
+      'labels.yaml': 'section:\n  rumor: { match: [噂], text: 噂, export: separate }\n',
+    });
+    const { get, warnings } = compileWorld(dir, world);
+    const hrefs = [...get('links').body_html.matchAll(/href="([^"]+)"/g)].map((m) => decodeURIComponent(m[1]).replace(/^.*\/wiki\//, ''));
+    assert.deepEqual(hrefs.filter((h) => !h.includes('/stubs/')), ['land#概要', 'land#[12]_乙州_丙', 'sharp', 'db-1#歴史', 'db-1', 'land', 'land#100']);
+    assert.ok(get('links').body_html.includes('>甲国#概要</a>'), 'without a label, the target is shown as written');
+    assert.match(warnings, /unresolved explicit link "\[\[無い国#歴史\]\]"/);
+
+    const land = get('land').body_html;
+    for (const id of ['概要', '[12]_乙州_丙', '概要_2']) assert.ok(land.includes(`id="${id}"`), id);
+    const own = [...land.matchAll(/<a class="wiki-link" href="([^"]+)"/g)].map((m) => decodeURIComponent(m[1]));
+    assert.deepEqual(own, ['#概要', '#概要_2'], 'a link to the page itself stays plain text unless it names a section');
+
+    const readLlms = () => fs.readFileSync(path.join(dir, 'public/llms.txt'), 'utf-8');
+    assert.match(readLlms(), /main出力に入っていない内容（噂）: \S+\/bundles\/all-separate\.md/);
+    fs.rmSync(path.join(world, 'labels.yaml'));
+    compileWorld(dir, world);
+    assert.ok(!readLlms().includes('all-separate.md'), 'no guide line when nothing is separated');
+  } finally {
+    cleanupDir(dir);
+    if (world) cleanupDir(world);
+  }
+});
+
 // Optional: `npm test -- 3 14` runs only the tests with those numbers
 const onlyNumbers = new Set(process.argv.slice(2));
 

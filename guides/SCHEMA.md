@@ -112,6 +112,7 @@ ai_direct_edit: forbidden
 - 脚注：`[^1]` と末尾 `[^1]: 出典テキスト`
 - 文中ラベル：`data/labels.yaml` の `inline` 定義に一致する `[キーワード]` または `[キーワード: 補足]`（例：`[要検討: 詳細]`）。**コードブロック（` ``` `）・インラインコード（`` `...` ``）・Markdown リンク `[text](url)`・脚注 `[^1]`・内部リンク `[[...]]` の内部は変換されません**
 - 明示内部リンク：`[[対象]]` / `[[対象|表示名]]`（同名衝突時は `[[entity_id]]` で確定）
+- 節へのリンク：`[[対象#見出し]]` / `[[対象#見出し|表示名]]`、同じページの中なら `[[#見出し]]`。見出しは `##` か `###` の文字をそのまま書きます。同じ見出しが2つ以上あるページでは、2つ目から `見出し_2` のように書きます。見出しの中の `[` `]` `|` は `%5B` `%5D` `%7C` と書きます。見出しがあるかどうかは確かめません
 - 名前空間のページ：`[[名前空間名:対象]]` または `[[名前空間のid:対象]]`（`data/namespaces.yaml` を置いた場合）
 - URL の直書き：半角の英数字と記号が続くところまでがリンクになります。日本語を含む URL は `<https://...>` か `[表示名](https://...)` で書いてください
 - インターウィキ：`[[wp:共和制]]` / `[[example_mw:ページ名|表示名]]`
@@ -282,7 +283,7 @@ types:
 ビルド時（または単独コマンド `npm run export:bundles`）に、`data/labels.yaml` の `export` スイッチ（`main` / `separate` / `exclude`）に従って以下を自動生成します。脚注は記事間で番号が重ならないよう、`[^1]` を `[^<id>-1]` の形にして書き出します。
 
 - `public/bundles/all-main.md`: `export: main` のエンティティ（`separate` / `exclude` 節を除去済み）
-- `public/bundles/all-separate.md`: `export: separate` のエンティティおよび記事内から分離された `separate` 節
+- `public/bundles/all-separate.md`: `export: separate` のエンティティおよび記事内から分離された `separate` 節。中身があるときは、`llms.txt` でも案内します
 - `public/bundles/by-region/<slug>.md` / `public/bundles/by-type/<slug>.md`: 地域別・種別別のまとめ Markdown
 - `public/bundles/index.json`: 生成ファイル一覧マニフェスト
 
