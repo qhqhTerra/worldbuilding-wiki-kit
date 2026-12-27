@@ -96,17 +96,61 @@ export function splitBodyBySectionExport(bodyMd, sectionRules) {
   };
 }
 
+const FOOTNOTE_DEF = /^\[\^([^\]]+)\]:\s*\S/;
+const FOOTNOTE_REF = /\[\^([^\]]+)\]/g;
+
+/** Pair each line with whether it belongs to a fenced code block (fence lines included). */
+function markCodeLines(md) {
+  let fenceChar = '';
+  return md.split('\n').map((line) => {
+    const fence = line.match(/^\s*(```|~~~)/)?.[1];
+    if (!fence) return { line, inCode: fenceChar !== '' };
+    if (!fenceChar) fenceChar = fence;
+    else if (fence === fenceChar) fenceChar = '';
+    return { line, inCode: true };
+  });
+}
+
+/** Apply `fn` to the parts of a line that are outside inline code spans. */
+function replaceOutsideInlineCode(line, fn) {
+  return line
+    .split(/(``.+?``|`[^`]+`)/)
+    .map((part, i) => (i % 2 === 1 ? part : fn(part)))
+    .join('');
+}
+
+function collectFootnoteRefs(md) {
+  const keys = new Set();
+  for (const { line, inCode } of markCodeLines(md)) {
+    if (inCode) continue;
+    replaceOutsideInlineCode(line, (text) => {
+      for (const m of text.matchAll(FOOTNOTE_REF)) keys.add(m[1].trim());
+      return text;
+    });
+  }
+  return keys;
+}
+
 /**
  * Prefix defined footnote keys with the entity id (`[^1]` -> `[^alphania-1]`) so that footnotes
  * from different entities stay distinct when bodies are concatenated into one bundle file.
+ * Footnote syntax inside code (fenced or inline) is left verbatim.
  */
 function namespaceFootnotes(bodyMd, entityId) {
-  const definedKeys = new Set(Array.from(bodyMd.matchAll(/^\[\^([^\]]+)\]:/gm), (m) => m[1].trim()));
+  const lines = markCodeLines(bodyMd.replace(/\r\n/g, '\n'));
+  const definedKeys = new Set();
+  for (const { line, inCode } of lines) {
+    const defMatch = !inCode && line.match(FOOTNOTE_DEF);
+    if (defMatch) definedKeys.add(defMatch[1].trim());
+  }
   if (definedKeys.size === 0) return bodyMd;
-  return bodyMd.replace(/\[\^([^\]]+)\]/g, (full, rawKey) => {
-    const key = rawKey.trim();
-    return definedKeys.has(key) ? `[^${entityId}-${key}]` : full;
-  });
+
+  const rename = (text) =>
+    text.replace(FOOTNOTE_REF, (full, rawKey) => {
+      const key = rawKey.trim();
+      return definedKeys.has(key) ? `[^${entityId}-${key}]` : full;
+    });
+  return lines.map(({ line, inCode }) => (inCode ? line : replaceOutsideInlineCode(line, rename))).join('\n');
 }
 
 /**
@@ -123,14 +167,18 @@ function splitBodyWithFootnotes(bodyMd, sectionRules) {
 
   const definitions = new Map();
   const bodyLines = [];
-  for (const line of normalized.split('\n')) {
-    const defMatch = line.match(/^\[\^([^\]]+)\]:/);
+  for (const { line, inCode } of markCodeLines(normalized)) {
+    const defMatch = !inCode && line.match(FOOTNOTE_DEF);
     if (defMatch) definitions.set(defMatch[1].trim(), line);
     else bodyLines.push(line);
   }
 
   function attachDefinitions(md) {
-    const usedKeys = new Set(Array.from(md.matchAll(/\[\^([^\]]+)\]/g), (m) => m[1].trim()));
+    const usedKeys = collectFootnoteRefs(md);
+    // A Set visits keys added while iterating, so sources cited by other sources are followed too
+    for (const key of usedKeys) {
+      if (definitions.has(key)) collectFootnoteRefs(definitions.get(key)).forEach((k) => usedKeys.add(k));
+    }
     const used = Array.from(definitions).filter(([key]) => usedKeys.has(key)).map(([, line]) => line);
     return used.length > 0 ? `${md}\n\n${used.join('\n')}` : md;
   }
