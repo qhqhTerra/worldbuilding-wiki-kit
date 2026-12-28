@@ -18,7 +18,7 @@ write_rules:
 
 ## 1. リポジトリ構造と優先序列
 
-- 正本データはすべて `data/` 配下にあります。`src/` や `scripts/` はサイト生成用の機械室なので、通常の記事作成・設定追加では編集しません。
+- 正本データはすべて `data/` 配下にあります。`src/` や `scripts/` はサイト生成用の機械室なので、通常の記事作成・設定追加では編集しません。直すときは [`guides/DECISIONS.md`](./DECISIONS.md) に従ってください。
 - `meta.yaml` / `body.md` 等の全フィールド定義は [`guides/SCHEMA.md`](./SCHEMA.md) を参照してください。
 - サイト全体の名称・ロゴ・名前空間ラベル（`参加者` / `執筆者` 等）・`profileMode`・`noindex`・生ログ案内文は `site.config.mjs` で制御します。
 - **公開側の表示優先順位**:
