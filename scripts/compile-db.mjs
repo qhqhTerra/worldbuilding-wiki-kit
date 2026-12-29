@@ -540,6 +540,14 @@ function resolveLocalImagesAndFigures(htmlStr, entity, mediaRegistry, contextLab
   return out;
 }
 
+/** [text](/db/) in a body means a path in this site, so it gets the base path. Paths that already have it stay as they are. */
+function prefixSitePaths(html, basePrefix) {
+  if (!basePrefix) return html;
+  return html.replace(/(<a\b[^>]*?\shref=")(\/(?!\/)[^"]*)/g, (full, head, sitePath) =>
+    `${sitePath}/`.startsWith(`${basePrefix}/`) ? full : `${head}${basePrefix}${sitePath}`
+  );
+}
+
 /** Store where an image came from: a URL becomes a link, other text is shown as written. */
 function setMediaSource(rec, rawSource, contextLabel, warnings) {
   const value = String(rawSource).trim();
@@ -1239,6 +1247,7 @@ async function main() {
         export_mode: 'main',
         infobox_rows: [],
         body_kind: bodyKind,
+        is_content: true, // false in a namespace with `content: false`
         aliases: Array.isArray(meta.aliases) ? meta.aliases : [],
         deprecated_aliases: Array.isArray(meta.deprecated_aliases) ? meta.deprecated_aliases : [],
         categories: Array.isArray(meta.categories) ? meta.categories : [],
@@ -1338,7 +1347,7 @@ async function main() {
       });
       validCatCount += 1;
     }
-    if (validCatCount === 0) {
+    if (validCatCount === 0 && e.is_content) {
       uncategorizedEntities.push({ id: e.id, name: e.name });
     }
   }
@@ -1540,7 +1549,7 @@ async function main() {
       }
 
       const bodyCtx = `data/entities/${e.folder_name}/body.md`;
-      const sanitizedHtml = renderMarkdownSanitized(withCommons, bodyCtx, warnings);
+      const sanitizedHtml = prefixSitePaths(renderMarkdownSanitized(withCommons, bodyCtx, warnings), basePrefix);
       const withLocalMedia = resolveLocalImagesAndFigures(sanitizedHtml, e, mediaRegistry, bodyCtx);
       const restoredHtml = restorePlaceholders(withLocalMedia, placeholders);
       const { html: withIds, toc } = addHeadingIdsAndExtractToc(restoredHtml, labelsConfig.section);
@@ -1564,7 +1573,8 @@ async function main() {
       e.review_items = inlineItems.filter((ri) => ri.list);
       e.references = referencedIds;
 
-      for (const ri of e.review_items) {
+      // Examples on help pages are not open issues or mentions
+      for (const ri of e.is_content ? e.review_items : []) {
         openIssues.push({
           entity_id: e.id,
           entity_name: e.name,
@@ -1577,7 +1587,7 @@ async function main() {
         });
       }
 
-      for (const refId of referencedIds) {
+      for (const refId of e.is_content ? referencedIds : []) {
         if (entityMap.has(refId)) {
           const target = entityMap.get(refId);
           if (!target.body_backlinks.some((b) => b.id === e.id)) {
@@ -2020,7 +2030,8 @@ async function main() {
     import_meta: e.import_meta || null,
   }));
 
-  const slimPublicEntities = publicEntities.map((pe) => ({
+  const contentIds = new Set(entities.filter((e) => e.is_content).map((e) => e.id));
+  const slimPublicEntities = publicEntities.filter((pe) => contentIds.has(pe.id)).map((pe) => ({
     ...pe,
     edit_history: (pe.edit_history || []).map(({ quoted_body, ...rest }) => rest),
   }));
@@ -2117,8 +2128,8 @@ async function main() {
   fs.writeFileSync(path.join(PUBLIC_DIR, 'robots.txt'), robotsLines.join('\n') + '\n', 'utf-8');
 
   // 13. Write public/llms.txt
-  const completedArticles = entities.filter((e) => e.body_kind === 'article');
-  const dbSheetsAndRecords = entities.filter((e) => e.body_kind !== 'article');
+  const completedArticles = entities.filter((e) => e.is_content && e.body_kind === 'article');
+  const dbSheetsAndRecords = entities.filter((e) => e.is_content && e.body_kind !== 'article');
 
   function formatEntityLabelTag(e) {
     if (e.resolved_labels && e.resolved_labels.length > 0) {

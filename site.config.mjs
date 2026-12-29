@@ -51,7 +51,7 @@ export const siteConfig = {
     categories: true,
     stubs: true,
     media: true,       // 画像・メディア一覧（/media/）
-    images: false,     // 画像ごとのページ（/image/...）。true にすると、記事の画像をクリックして開けます
+    images: true,      // 画像ごとのページ（/image/...）。記事の画像をクリックして開けます
     labels: true,      // ラベル見本ページ（/labels/）
     openIssues: false, // 一覧対象の文中ラベル集計ページ（既定オフ。ビルドログ・Actions Step Summary には常時出力）
     recent: true,      // 最近の更新（/recent/）

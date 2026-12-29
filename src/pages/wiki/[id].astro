@@ -70,6 +70,7 @@ const combinedBacklinks = Array.isArray(entity.backlinks) ? entity.backlinks : [
 
 const factsheetBanner = messages['article.banner.factsheet'];
 const noneBanner = messages['article.banner.none'];
+const searchable = entity.is_content ? '' : undefined; // help pages are not in the full-text search
 const nonCanonHeading = messages['article.non_canon_notes.heading'].text;
 const ideasSummary = messages['article.non_canon_notes.ideas_summary'].text;
 const deprecatedSummary = messages['article.non_canon_notes.deprecated_summary'].text;
@@ -100,7 +101,7 @@ function refLetter(idx) {
 }
 
 // Without data, these two sections can be hidden with article.showEmptySections: false
-const showEmptySections = config.article.showEmptySections;
+const showEmptySections = config.article.showEmptySections && entity.is_content;
 const hasBacklinks =
   backlinkMode === 'combined'
     ? combinedBacklinks.length > 0
@@ -125,7 +126,7 @@ const repoHistoryUrl = config.repositoryUrl
   )}
 
   <div class="mw-heading-row">
-    <h1 data-pagefind-body>
+    <h1 data-pagefind-body={searchable}>
       {entity.code && <span style="font-family:sans-serif; font-size:0.65em; color:var(--mw-muted); margin-right:0.35rem;">[{entity.code}]</span>}
       {entity.name}
     </h1>
@@ -148,7 +149,7 @@ const repoHistoryUrl = config.repositoryUrl
 
   <p class="mw-site-sub" data-slot="article-page-labels">
     {config.siteName} より
-    ｜ {bodyKindLabel(entity.body_kind, true)}
+    {entity.is_content && `｜ ${bodyKindLabel(entity.body_kind, true)}`}
     {pageLabels.length > 0 && (
       <>
         {' '}｜ {pageLabelCaption && <>{pageLabelCaption}: </>}
@@ -184,7 +185,7 @@ const repoHistoryUrl = config.repositoryUrl
   </p>
 
   {/* Right-aligned MediaWiki Infobox (configured via data/infobox.yaml) */}
-  <table class="infobox" aria-label="基本データ" data-slot="article-infobox" data-pagefind-body>
+  <table class="infobox" aria-label="基本データ" data-slot="article-infobox" data-pagefind-body={searchable}>
     <thead>
       <tr>
         <th colspan="2" class="infobox-title">{entity.name}</th>
@@ -294,7 +295,7 @@ const repoHistoryUrl = config.repositoryUrl
 
   {/* Layer 2: Human Canonical Body */}
   {entity.has_article ? (
-    <article data-layer="human-body" data-body-kind={entity.body_kind} data-canonical="true" data-pagefind-body set:html={bodyHtml} />
+    <article data-layer="human-body" data-body-kind={entity.body_kind} data-canonical="true" data-pagefind-body={searchable} set:html={bodyHtml} />
   ) : (
     noneBanner && noneBanner.tone !== 'hidden' && noneBanner.text && (
       <div class={`ambox mw-tone-${noneBanner.tone || 'warning'}`} data-layer="human-body" data-canonical="true" data-slot="article-banner-none">
@@ -319,7 +320,7 @@ const repoHistoryUrl = config.repositoryUrl
 
   {/* Footnotes (MediaWiki References style) */}
   {entity.footnotes?.length > 0 && (
-    <section class="mw-clearfix mw-footnotes" id="references" data-pagefind-body>
+    <section class="mw-clearfix mw-footnotes" id="references" data-pagefind-body={searchable}>
       <h2>{text('article.footnotes.heading')}</h2>
       {entity.provenance?.source_platform && (
         <p style="margin:0.25rem 0 0.5rem; font-size:0.84rem;">
@@ -372,7 +373,7 @@ const repoHistoryUrl = config.repositoryUrl
   )}
 
   {/* Layer 3: Dated & Attributed Addenda */}
-  {(showEmptySections || entity.addenda?.length > 0) && <section class="mw-clearfix" data-layer="addenda" data-canonical="true" data-pagefind-body>
+  {(showEmptySections || entity.addenda?.length > 0) && <section class="mw-clearfix" data-layer="addenda" data-canonical="true" data-pagefind-body={searchable}>
     <h2>{text('article.addenda.heading')}</h2>
     {entity.addenda?.length > 0 ? (
       <ul>
@@ -484,7 +485,7 @@ const repoHistoryUrl = config.repositoryUrl
   {entity.navboxes.map((box) => <Navbox box={box} />)}
 
   {/* MediaWiki-style Category bar at page bottom */}
-  <div class="catlinks" aria-label="カテゴリ">
+  {(entity.is_content || entityCategories.length > 0) && <div class="catlinks" aria-label="カテゴリ">
     {config.pages.categories ? (
       <a href={`${base}/categories/`}>{categoryNsLabel}</a>
     ) : (
@@ -505,7 +506,7 @@ const repoHistoryUrl = config.repositoryUrl
     ) : (
       <span style="color:var(--mw-muted);"> 未分類</span>
     )}
-  </div>
+  </div>}
 
   {/* Attribution, Edit History & Machine-readable Provenance */}
   <div class="mw-provenance">

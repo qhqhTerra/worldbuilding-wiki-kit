@@ -597,6 +597,16 @@ figure.mw-thumb-wide figcaption {
 .toc li.toc-level-3 {
   margin-left: 1rem;
   list-style-type: circle;
+  counter-increment: list-item 0; /* the numbers count level 2 only */
+}
+
+/* Code blocks in articles */
+article pre {
+  background: var(--mw-bg-subtle);
+  border: 1px solid var(--mw-border);
+  padding: 0.7rem 0.9rem;
+  font-size: 0.85rem;
+  overflow-x: auto;
 }
 
 /* Notice boxes (ambox style) */

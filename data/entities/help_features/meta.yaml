@@ -1,0 +1,16 @@
+id: help_features
+namespace: help
+name: このキットでできること
+former_ids: [kit_features]
+type: 見本
+infobox_images:
+  - { file: ./flag.svg, alt: 青と緑の地に白い山を描いた旗, caption: アルファニア共和国の国旗（見本） }
+extra_infobox:
+  見本の項目: 見出しも中身も自由に書けます
+  値が2つある項目: [1つ目, 2つ目]
+media:
+  - { file: flag.svg, title: アルファニア共和国の国旗, author: ほげほげ, license: CC BY-SA 4.0, description: 見本のための架空の旗。 }
+  - { file: map.png, title: アルファ大陸の地図, author: ほげほげ, license: CC BY-SA 4.0, description: 見本のための架空の地図。 }
+primary_author: hogehoge
+edit_history:
+  - { date: "2026-12-29", editor: hogehoge, summary: "見本のページを作成" }

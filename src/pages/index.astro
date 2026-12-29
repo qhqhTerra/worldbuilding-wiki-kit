@@ -8,9 +8,11 @@ import { bodyKindLabel, isShown, text } from '../lib/messages.mjs';
 const config = db.config;
 const messages = db.messages || {};
 const base = db.base_prefix || '';
-const completedArticles = db.entities.filter((e) => e.body_kind === 'article');
-const factsheets = db.entities.filter((e) => e.body_kind === 'factsheet');
-const dbOnly = db.entities.filter((e) => e.body_kind === 'none');
+const entities = db.entities.filter((e) => e.is_content);
+const helpPages = db.entities.filter((e) => !e.is_content);
+const completedArticles = entities.filter((e) => e.body_kind === 'article');
+const factsheets = entities.filter((e) => e.body_kind === 'factsheet');
+const dbOnly = entities.filter((e) => e.body_kind === 'none');
 const { groupBy } = config.homepage;
 const boxClass = groupBy ? 'mp-box mp-box-wide' : 'mp-box';
 const profileAuthors = db.authors.filter((a) => a.has_profile_page);
@@ -26,7 +28,7 @@ const topCategories = rootCategory
   : db.categories.slice(0, 8);
 
 const statDefs = {
-  entities: { label: '登録エンティティ', value: `${db.entities.length}件` },
+  entities: { label: '登録エンティティ', value: `${entities.length}件` },
   articles: { label: bodyKindLabel('article'), value: `${completedArticles.length}件` },
   factsheets: { label: bodyKindLabel('factsheet'), value: `${factsheets.length}件` },
   db_only: { label: bodyKindLabel('none'), value: `${dbOnly.length}件` },
@@ -50,11 +52,21 @@ function formatLabelText(e) {
   <h1>{text('main.title')}</h1>
   <p class="mw-site-sub">{config.siteName} — {config.siteSubtitle}</p>
 
-  {(isShown('home.intro') || visibleStats.length > 0) && <div class="mp-banner">
+  {(isShown('home.intro') || visibleStats.length > 0 || helpPages.length > 0) && <div class="mp-banner">
     {isShown('home.intro') && (text('home.intro') ? <p style="margin:0;">{text('home.intro')}</p> : <p style="margin:0;">
       このサイトは、裏方の構造化データ（<code>data/</code>）から
       <strong>①完成品Wiki記事（優先表示）</strong>・<strong>②データベース整理シート／未記事化レコード（DB探索ビュー）</strong>・<strong>③AIエージェント向けデータ層（<code>llms.txt</code> / <code>entities.json</code>）</strong>を自動生成する共同創作基盤の動作サンプルです。
     </p>)}
+    {helpPages.length > 0 && (
+      <p style="margin:0.45rem 0 0;" data-slot="homepage-help">
+        {helpPages.map((e, idx) => (
+          <>
+            {idx > 0 && ' ｜ '}
+            <a class="wiki-link" href={`${base}/wiki/${e.id}`}>{e.name}</a>
+          </>
+        ))}
+      </p>
+    )}
     {visibleStats.length > 0 && (
       <p style="margin:0.45rem 0 0; font-size:0.86rem; color:var(--mw-muted);" data-slot="homepage-statistics">
         {visibleStats.map((st, idx) => (
@@ -98,7 +110,7 @@ function formatLabelText(e) {
     {isShown('home.database.heading') && <section class={boxClass}>
       <div class="mp-box-header">{text('home.database.heading')}</div>
       <div class="mp-box-body">
-        {groupBy && <EntityGroups entities={db.entities.filter((e) => e.body_kind !== 'article')} groupBy={groupBy} />}
+        {groupBy && <EntityGroups entities={entities.filter((e) => e.body_kind !== 'article')} groupBy={groupBy} />}
         {!groupBy && factsheets.length > 0 && (
           <>
             <div style="font-size:0.84rem; font-weight:700; color:var(--mw-muted); margin-bottom:0.25rem;">{bodyKindLabel('factsheet')}</div>

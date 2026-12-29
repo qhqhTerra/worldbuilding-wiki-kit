@@ -4,6 +4,7 @@
  * A page with `namespace: <id>` in meta.yaml is titled "<namespace name>:<name>" and is a different page
  * from an article of the same name. When [[X]] has no article, pages named X in `fallback: true` namespaces
  * are offered as small marks next to the red link. The kit knows nothing about what a namespace means.
+ * `content: false` is for pages about the site itself (help): they stay out of lists, search and files for LLMs.
  */
 
 /** Parse data/namespaces.yaml. The order is kept: marks are shown in this order. */
@@ -32,7 +33,7 @@ export function parseNamespaces(rawObj, interwikiPrefixes, warnings) {
       }
     }
     const mark = String(spec.mark ?? '').trim() || name;
-    namespaces.push({ id, name, mark, fallback: spec.fallback === true });
+    namespaces.push({ id, name, mark, fallback: spec.fallback === true, content: spec.content !== false });
   });
   return namespaces;
 }
@@ -47,6 +48,7 @@ export function applyNamespaceToEntity(entity, namespaces, warnings) {
     return;
   }
   entity.namespace = ns.id;
+  entity.is_content = ns.content;
   entity.base_name = entity.name;
   entity.name = `${ns.name}:${entity.base_name}`;
 }

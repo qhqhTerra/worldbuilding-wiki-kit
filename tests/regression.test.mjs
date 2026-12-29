@@ -533,6 +533,8 @@ test('5. Custom navigation.yaml, siteUrl/basePath override, backlink separation,
 test('6. Media pipeline: local/shared copy, SVG safety guard, case mismatch warning, deletion cleanup, alt/caption separation, Commons toggle, infobox_images, and /media/ page', () => {
   const dir = createIsolatedCopy();
   try {
+    const siteConfig = path.join(dir, 'site.config.mjs');
+    fs.writeFileSync(siteConfig, fs.readFileSync(siteConfig, 'utf-8').replace('images: true,', 'images: false,')); // test 19 covers image pages
     // 1. Create shared media with Japanese + space filename and data/media.yaml credit
     const sharedDir = path.join(dir, 'data/media');
     fs.mkdirSync(sharedDir, { recursive: true });
@@ -2066,6 +2068,42 @@ test('22. Old ids, navboxes, smaller images, full-text search, and the empty ima
     assert.ok(fs.existsSync(path.join(dir, 'dist/pagefind/pagefind-ui.js')));
     assert.equal(Object.values(JSON.parse(read('pagefind/pagefind-entry.json')).languages).reduce((n, l) => n + l.page_count, 0), 3, 'only articles are indexed');
     assert.ok(read('db/index.html').includes('本文から探す'));
+  } finally {
+    cleanupDir(dir);
+    cleanupDir(world);
+  }
+});
+
+test('23. Help pages stay out of lists, search and files for LLMs, and links to site paths get the base path', () => {
+  const dir = createIsolatedCopy();
+  const world = writeWorld({
+    guide: { meta: 'name: 使い方\nnamespace: help', body: '[[北国]] [一覧](/db/?type=x) [済み](/w/db/) [外](https://example.org/a) [要検討: 見本]' },
+    north: { meta: 'name: 北国', body: '[一覧](/categories/)' },
+  }, {
+    'namespaces.yaml': 'namespaces: [{ id: help, name: ヘルプ, content: false }]\n',
+    'labels.yaml': 'inline:\n  要検討: { tone: warning, list: true }\n',
+  });
+  try {
+    const config = path.join(dir, 'test.config.mjs');
+    fs.writeFileSync(config, "export const siteConfig = { siteName: 'T', basePath: '/w', database: { fullTextSearch: true } };\n");
+    const env = { WBK_DATA_DIR: world, WBK_SITE_CONFIG: config };
+    for (const [script, args] of [['scripts/compile-db.mjs', []], ['node_modules/astro/astro.js', ['build']]]) {
+      const res = runNode(dir, script, args, env);
+      assert.equal(res.status, 0, res.stderr || res.stdout);
+    }
+    const read = (rel) => fs.readFileSync(path.join(dir, 'dist', rel), 'utf-8');
+    const guide = read('wiki/guide/index.html');
+    assert.ok(guide.includes('ヘルプ:使い方'));
+    for (const href of ['/w/db/?type=x', '/w/db/', 'https://example.org/a']) assert.ok(guide.includes(`href="${href}"`), href);
+    assert.ok(read('wiki/north/index.html').includes('href="/w/categories/">一覧</a>'));
+
+    const home = read('index.html');
+    assert.equal(home.split('ヘルプ:使い方').length - 1, 1, 'one link at the top of the main page');
+    assert.ok(home.includes('data-slot="homepage-help"'));
+    for (const rel of ['db/index.html', 'categories/index.html', 'entities.json', 'llms.txt', 'bundles/all-main.md']) assert.ok(!read(rel).includes('使い方'), rel);
+    assert.equal(Object.values(JSON.parse(read('pagefind/pagefind-entry.json')).languages).reduce((n, l) => n + l.page_count, 0), 1);
+    const db = JSON.parse(fs.readFileSync(path.join(dir, 'src/generated/db.json'), 'utf-8'));
+    assert.deepEqual([db.entities.find((e) => e.id === 'north').backlinks, db.open_issues], [[], []]);
   } finally {
     cleanupDir(dir);
     cleanupDir(world);

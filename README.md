@@ -19,6 +19,8 @@ Discord などを一次情報・議論の拠点としつつ、公開側を **Git
 
 ## デモの見どころ（どこを見ると何が分かるか）
 
+はじめての人は、書き方と見え方を並べた見本のページ [`ヘルプ:このキットでできること`](https://qhqhterra.github.io/worldbuilding-wiki-kit/wiki/help_features/) から見てください。
+
 | 確認したい機能 | サンプルページ |
 | :--- | :--- |
 | **完成品Wiki記事（正本・最優先表示）** ＋ インターウィキ ＋ 編集履歴底の CC 引用原文 | [`/wiki/alphania/`](https://qhqhterra.github.io/worldbuilding-wiki-kit/wiki/alphania/)（アルファニア共和国） |
@@ -55,7 +57,7 @@ Discord などを一次情報・議論の拠点としつつ、公開側を **Git
 ## 自分の世界へ作り変える最短3ステップ
 
 1. **`site.config.mjs` を編集**: サイト名・左上ロゴ・`labels.authorNamespace`・`pages`（一覧ページの有効／無効）・`profileMode`・`repositoryUrl`・（独自ドメイン時は `siteUrl` / `basePath`）・（本番公開時は `noindexTestMode: false`）を設定します。サイドバーを変えたい場合は `data/navigation.yaml` を置きます。
-2. **`data/` を自分の世界へ差し替え**: `data/entities/`, `data/categories.md`, `data/stubs.yaml`, `data/authors.yaml`, `data/profiles/`, `data/interwiki.yaml` を入れ替えます。`data/licenses.yaml` はサンプルのライセンス（CC BY-SA 4.0）なので、必ず自分の企画のものに書き換えてください（全フィールド定義は [`guides/SCHEMA.md`](./guides/SCHEMA.md) を参照）。
+2. **`data/` を自分の世界へ差し替え**: `data/entities/`, `data/categories.md`, `data/stubs.yaml`, `data/authors.yaml`, `data/profiles/`, `data/interwiki.yaml` を入れ替えます。見本のページ（`data/entities/help_features/`）は、要らなければフォルダごと消します。`data/navboxes.yaml` もサンプルです。`data/licenses.yaml` はサンプルのライセンス（CC BY-SA 4.0）なので、必ず自分の企画のものに書き換えてください（全フィールド定義は [`guides/SCHEMA.md`](./guides/SCHEMA.md) を参照）。
 3. **GitHub Pages を有効化**: リポジトリの **Settings → Pages → Build and deployment → Source** を **`GitHub Actions`** に切り替えると、`main` ブランチへの反映ごとに自動ビルド＆公開されます。
 
 ---

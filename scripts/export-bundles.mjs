@@ -246,6 +246,7 @@ export function writeExportBundles({ entities, sectionRules, outputDir, siteName
   const typeMap = new Map();
 
   for (const e of entities) {
+    if (e.is_content === false) continue;
     const pageExport = e.export_mode || 'main';
     if (pageExport === 'exclude') continue;
 

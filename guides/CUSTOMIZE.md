@@ -42,6 +42,7 @@ audience: [human_editors, site_admins, external_llms]
 | ページの下の、関連するページをまとめた枠 | （`.mw-navbox`） | `data/navboxes.yaml` | `navboxes[].title`, `groups[].label`, `groups[].links`（[SCHEMA.md](SCHEMA.md) の「7. その他のマスタファイルと表示設定」） |
 | `/db/` のフィルタ・ソート構成 | — | `site.config.mjs` | `database.defaultSort`, `database.filters`（`body_kind`, `type`, `region`, `era`, `activity_status`, `page_label` / `canon_level`） |
 | 名前空間の呼称（執筆者・カテゴリ・未作成語） | — | `data/messages.yaml` または `site.config.mjs` | `namespace.author`, `namespace.category`, `namespace.stub`（未記載時は `site.config.mjs` の `labels.authorNamespace`, `labels.categoryNamespace`, `labels.stubNamespace`） |
+| 使い方などの、作品の内容ではないページ | `homepage-help` | `data/namespaces.yaml` ＋ 各 `meta.yaml` | `namespaces[].content: false` の名前空間に置く。サンプルは `data/entities/help_features/` |
 | 記事がないときの赤リンクに添える印（［DB］等） | （本文内 `.mw-ns-marks`） | `data/namespaces.yaml` | `namespaces[].mark`, `name`, `fallback`（未配置時は印なし。[SCHEMA.md](SCHEMA.md) の「7. その他のマスタファイルと表示設定」） |
 | `/llms.txt` の優先参照順位・用語注記 | — | `data/messages.yaml` | `llms.priority_note`, `llms.canonical_note`, `llms.articles.heading`, `llms.database.heading` |
 | ページの一番下のライセンス表記 | `license` | `data/licenses.yaml` ＋ 各 `meta.yaml` | `default`, `licenses.<自由な名前>`（`text`, `name`, `url`）。ページごとに変えるときは `meta.yaml` の `license`（[SCHEMA.md](SCHEMA.md) の「7. その他のマスタファイルと表示設定」） |
