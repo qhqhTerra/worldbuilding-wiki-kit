@@ -193,7 +193,7 @@ function formatHighlights(e) {
           >
             <td>
               {e.code && <code style="margin-right:0.25rem;">[{e.code}]</code>}
-              <a class={e.has_article ? 'wiki-link' : 'wiki-link db-only-link'} href={`${base}/wiki/${e.id}`}>
+              <a class={e.has_article ? 'wiki-link' : 'wiki-link db-only-link'} href={`${base}/wiki/${e.id}/`}>
                 <strong>{e.name}</strong>
               </a>
               {e.aliases?.length > 0 && (

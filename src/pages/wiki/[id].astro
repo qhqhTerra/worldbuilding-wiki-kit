@@ -29,7 +29,7 @@ function resolveAuthor(raw) {
   if (hit) {
     return {
       label: hit.display_name,
-      href: hit.has_profile_page ? `${base}/authors/${hit.id}` : null,
+      href: hit.has_profile_page ? `${base}/authors/${hit.id}/` : null,
       id: hit.id,
     };
   }
@@ -123,7 +123,7 @@ const repoHistoryUrl = config.repositoryUrl
 >
   {parentEntity && (
     <div style="font-size:0.82rem; color:var(--mw-muted); margin-bottom:0.25rem;">
-      &lt; <a class="wiki-link" href={`${base}/wiki/${parentEntity.id}`}>{parentEntity.name}</a>
+      &lt; <a class="wiki-link" href={`${base}/wiki/${parentEntity.id}/`}>{parentEntity.name}</a>
     </div>
   )}
 
@@ -312,7 +312,7 @@ const repoHistoryUrl = config.repositoryUrl
       <ul>
         {entity.sub_articles.map((sub) => (
           <li>
-            <a class="wiki-link" href={`${base}/wiki/${sub.id}`}>{sub.name}</a>
+            <a class="wiki-link" href={`${base}/wiki/${sub.id}/`}>{sub.name}</a>
             {sub.section_slot && <span style="color:var(--mw-muted);">（担当領域: {sub.section_slot}）</span>}
           </li>
         ))}
@@ -443,7 +443,7 @@ const repoHistoryUrl = config.repositoryUrl
       combinedBacklinks.length > 0 ? (
         <ul>
           {combinedBacklinks.map((b) => (
-            <li><a class="wiki-link" href={`${base}/wiki/${b.id}`}>{b.name}</a></li>
+            <li><a class="wiki-link" href={`${base}/wiki/${b.id}/`}>{b.name}</a></li>
           ))}
         </ul>
       ) : (
@@ -453,7 +453,7 @@ const repoHistoryUrl = config.repositoryUrl
       bodyBacklinks.length > 0 ? (
         <ul>
           {bodyBacklinks.map((b) => (
-            <li><a class="wiki-link" href={`${base}/wiki/${b.id}`}>{b.name}</a></li>
+            <li><a class="wiki-link" href={`${base}/wiki/${b.id}/`}>{b.name}</a></li>
           ))}
         </ul>
       ) : (
@@ -464,7 +464,7 @@ const repoHistoryUrl = config.repositoryUrl
         {bodyBacklinks.length > 0 ? (
           <ul>
             {bodyBacklinks.map((b) => (
-              <li><a class="wiki-link" href={`${base}/wiki/${b.id}`}>{b.name}</a></li>
+              <li><a class="wiki-link" href={`${base}/wiki/${b.id}/`}>{b.name}</a></li>
             ))}
           </ul>
         ) : (
@@ -475,7 +475,7 @@ const repoHistoryUrl = config.repositoryUrl
             <summary>追記・補足資料からの言及（{addendaMentionsOnly.length}件）</summary>
             <ul style="margin-top:0.45rem;">
               {addendaMentionsOnly.map((b) => (
-                <li><a class="wiki-link" href={`${base}/wiki/${b.id}`}>{b.name}</a></li>
+                <li><a class="wiki-link" href={`${base}/wiki/${b.id}/`}>{b.name}</a></li>
               ))}
             </ul>
           </details>
@@ -498,7 +498,7 @@ const repoHistoryUrl = config.repositoryUrl
         {entityCategories.map((c) => (
           <li>
             {config.pages.categories ? (
-              <a href={`${base}/categories/${c.id}`}>{c.name}</a>
+              <a href={`${base}/categories/${c.id}/`}>{c.name}</a>
             ) : (
               <span>{c.name}</span>
             )}

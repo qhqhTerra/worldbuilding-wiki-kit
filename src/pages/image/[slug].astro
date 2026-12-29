@@ -51,7 +51,7 @@ const historyUrl = config.repositoryUrl
         <th scope="row">{text('image.used_in_label')}</th>
         <td>
           {image.used_in.length > 0
-            ? image.used_in.map((u) => <div><a class="wiki-link" href={`${base}/wiki/${u.id}`}>{u.name}</a></div>)
+            ? image.used_in.map((u) => <div><a class="wiki-link" href={`${base}/wiki/${u.id}/`}>{u.name}</a></div>)
             : '—'}
         </td>
       </tr>

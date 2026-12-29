@@ -98,14 +98,14 @@ const limitPresets = Array.from(new Set([defaultLimit, 20, 50, 100])).sort((a, b
                 {item.entry_type === 'addendum' && <span class="mw-rc-tag">[追記]</span>}
                 {item.kind === 'import' && <span class="mw-rc-tag">[引用]</span>}
                 {' '}
-                <a class={item.body_kind === 'none' ? 'wiki-link db-only-link' : 'wiki-link'} href={`${base}/wiki/${item.entity_id}`}>
+                <a class={item.body_kind === 'none' ? 'wiki-link db-only-link' : 'wiki-link'} href={`${base}/wiki/${item.entity_id}/`}>
                   <strong>{item.entity_name}</strong>
                 </a>
                 {item.actor_label && (
                   <>
                     {' '}—{' '}
                     {item.actor_has_profile && item.actor_id ? (
-                      <a href={`${base}/authors/${item.actor_id}`}>{item.actor_label}</a>
+                      <a href={`${base}/authors/${item.actor_id}/`}>{item.actor_label}</a>
                     ) : (
                       <span>{item.actor_label}</span>
                     )}

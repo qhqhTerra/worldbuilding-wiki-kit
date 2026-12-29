@@ -22,6 +22,7 @@ import {
   resolveProjectPaths,
   resolveSitePaths,
   validateSiteConfig,
+  withTrailingSlash,
 } from './site-paths.mjs';
 import { sanitizeHref, sanitizeHtmlContent } from './html-sanitizer.mjs';
 import { collectAndCopyMedia, parseCommonsSpec } from './media-helper.mjs';
@@ -327,7 +328,7 @@ function createFallbackMarker(namespaceIndex, selfId, basePrefix) {
       const fresh = found.filter(({ page }) => page.target_id !== selfId && !offeredIds.has(page.target_id));
       const links = fresh.map(({ ns, page }) => {
         offeredIds.add(page.target_id);
-        return `<a class="wiki-link" href="${basePrefix}/wiki/${page.target_id}" title="${escapeHtml(page.name)}">［${escapeHtml(ns.mark)}］</a>`;
+        return `<a class="wiki-link" href="${basePrefix}/wiki/${page.target_id}/" title="${escapeHtml(page.name)}">［${escapeHtml(ns.mark)}］</a>`;
       });
       return {
         found: found.length > 0,
@@ -404,7 +405,7 @@ function resolveExplicitLinks(mdBody, ctx) {
       if (info.target_id === selfId) return fragment ? emit(`<a class="wiki-link" href="${fragment}">${escapeHtml(label)}</a>`) : escapeHtml(label);
       linkedIds.add(info.target_id);
       const cls = info.has_article ? 'wiki-link' : 'wiki-link db-only-link';
-      return emit(`<a class="${cls}" href="${basePrefix}/wiki/${info.target_id}${fragment}">${escapeHtml(label)}</a>`);
+      return emit(`<a class="${cls}" href="${basePrefix}/wiki/${info.target_id}/${fragment}">${escapeHtml(label)}</a>`);
     }
 
     const marks = namespaced ? { found: false, html: '' } : fallbackMarker.render([pageKey, ...(info?.terms || [])]);
@@ -543,9 +544,8 @@ function resolveLocalImagesAndFigures(htmlStr, entity, mediaRegistry, contextLab
 
 /** [text](/db/) in a body means a path in this site, so it gets the base path. Paths that already have it stay as they are. */
 function prefixSitePaths(html, basePrefix) {
-  if (!basePrefix) return html;
   return html.replace(/(<a\b[^>]*?\shref=")(\/(?!\/)[^"]*)/g, (full, head, sitePath) =>
-    `${sitePath}/`.startsWith(`${basePrefix}/`) ? full : `${head}${basePrefix}${sitePath}`
+    `${head}${`${sitePath}/`.startsWith(`${basePrefix}/`) ? '' : basePrefix}${withTrailingSlash(sitePath)}`
   );
 }
 
@@ -674,7 +674,7 @@ function applyAutoLinks(htmlStr, selfId, autoTerms, preLinkedIds, basePrefix, st
         return renderStubMarkup(word, info.target_id, info.note, basePrefix, stubsPageEnabled) + fallbackMarker.render(info.terms).html;
       }
       const cls = info.has_article ? 'wiki-link' : 'wiki-link db-only-link';
-      return `<a class="${cls}" href="${basePrefix}/wiki/${info.target_id}">${word}</a>`;
+      return `<a class="${cls}" href="${basePrefix}/wiki/${info.target_id}/">${word}</a>`;
     });
   });
 
@@ -891,7 +891,7 @@ function resolveNavigation({ config, basePrefix, messages, validateInternalPath,
         }
         if (!p.startsWith('/')) p = `/${p}`;
         validateInternalPath(p, `data/navigation.yaml item "${label}"`);
-        items.push({ label, href: `${basePrefix}${p}`, external: false });
+        items.push({ label, href: `${basePrefix}${withTrailingSlash(p)}`, external: false });
       } else {
         warnings.push(`[WARN] data/navigation.yaml item "${label}" is missing "path" or "url".`);
       }
@@ -1976,7 +1976,7 @@ async function main() {
   const publicEntities = entities.map((e) => ({
     id: e.id,
     code: e.code || null,
-    url: `${absoluteBase}/wiki/${e.id}`,
+    url: `${absoluteBase}/wiki/${e.id}/`,
     api_url: `${absoluteBase}/api/wiki/${e.id}.json`,
     name: e.name,
     ...(e.base_name ? { namespace: e.namespace, base_name: e.base_name } : {}),
@@ -2225,7 +2225,7 @@ async function main() {
     const codeTag = e.code ? `[${e.code}] ` : '';
     const parentNote = e.parent_id ? ` / 親記事: ${e.parent_id}` : '';
     llmsLines.push(
-      `- ${codeTag}[${e.name}](${absoluteBase}/wiki/${e.id}) ([JSON](${absoluteBase}/api/wiki/${e.id}.json)) [${formatEntityLabelTag(e)}${parentNote}]`
+      `- ${codeTag}[${e.name}](${absoluteBase}/wiki/${e.id}/) ([JSON](${absoluteBase}/api/wiki/${e.id}.json)) [${formatEntityLabelTag(e)}${parentNote}]`
     );
   }
   llmsLines.push('', `## ${messages['llms.database.heading'].text}`);
@@ -2233,13 +2233,13 @@ async function main() {
     const codeTag = e.code ? `[${e.code}] ` : '';
     const kindLabel = messages[e.body_kind === 'factsheet' ? 'body_kind.factsheet_short' : 'body_kind.none'].text;
     llmsLines.push(
-      `- ${codeTag}[${e.name}](${absoluteBase}/wiki/${e.id}) ([JSON](${absoluteBase}/api/wiki/${e.id}.json)) [${kindLabel} / ${formatEntityLabelTag(e)}]`
+      `- ${codeTag}[${e.name}](${absoluteBase}/wiki/${e.id}/) ([JSON](${absoluteBase}/api/wiki/${e.id}.json)) [${kindLabel} / ${formatEntityLabelTag(e)}]`
     );
   }
   if (config.pages.categories) {
     llmsLines.push('', '## カテゴリ一覧');
     for (const c of categories) {
-      llmsLines.push(`- [${c.name}](${absoluteBase}/categories/${c.id}) (\`${c.id}\` / ${c.entities.length}件)`);
+      llmsLines.push(`- [${c.name}](${absoluteBase}/categories/${c.id}/) (\`${c.id}\` / ${c.entities.length}件)`);
     }
   }
   if (markDefinitions.length > 0) {

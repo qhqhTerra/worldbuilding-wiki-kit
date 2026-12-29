@@ -22,7 +22,7 @@ const children = (category.child_ids || []).map((cid) => catMap[cid]).filter(Boo
   {category.main_entity && (
     <div class="ambox">
       {text('category.main_entity_label')}:
-      <a class={category.main_entity.has_article ? 'wiki-link' : 'wiki-link db-only-link'} href={`${base}/wiki/${category.main_entity.id}`}>
+      <a class={category.main_entity.has_article ? 'wiki-link' : 'wiki-link db-only-link'} href={`${base}/wiki/${category.main_entity.id}/`}>
         <strong>{category.main_entity.name}</strong>
       </a>
     </div>
@@ -33,7 +33,7 @@ const children = (category.child_ids || []).map((cid) => catMap[cid]).filter(Boo
     <ul>
       {children.map((ch) => (
         <li>
-          <a href={`${base}/categories/${ch.id}`}>{ch.name}</a>
+          <a href={`${base}/categories/${ch.id}/`}>{ch.name}</a>
           <span style="color:var(--mw-muted);">（{textWith('categories.member_count', { count: ch.entities.length })}）</span>
         </li>
       ))}
@@ -47,7 +47,7 @@ const children = (category.child_ids || []).map((cid) => catMap[cid]).filter(Boo
     <ul>
       {category.entities.map((ent) => (
         <li>
-          <a class={ent.has_article ? 'wiki-link' : 'wiki-link db-only-link'} href={`${base}/wiki/${ent.id}`}>
+          <a class={ent.has_article ? 'wiki-link' : 'wiki-link db-only-link'} href={`${base}/wiki/${ent.id}/`}>
             {ent.name}
           </a>
           <span style="color:var(--mw-muted);">
@@ -65,7 +65,7 @@ const children = (category.child_ids || []).map((cid) => catMap[cid]).filter(Boo
     {parents.length > 0 ? (
       <ul>
         {parents.map((p) => (
-          <li><a href={`${base}/categories/${p.id}`}>{p.name}</a></li>
+          <li><a href={`${base}/categories/${p.id}/`}>{p.name}</a></li>
         ))}
       </ul>
     ) : (

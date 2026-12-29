@@ -6,7 +6,7 @@
 export function resolveFooterPages({ raw, namespaceIndex, siteName, basePrefix, warnings }) {
   const written = Array.isArray(raw?.pages);
   const names = written ? raw.pages.map(String) : ['著作権', `${siteName}について`, '免責事項'].map((n) => `project:${n}`);
-  const hrefOf = (page) => (page ? `${basePrefix}/wiki/${page.target_id}` : null);
+  const hrefOf = (page) => (page ? `${basePrefix}/wiki/${page.target_id}/` : null);
 
   const guide = namespaceIndex.parseTarget(String(raw?.red_link ?? 'help:記事の書き方'))?.page;
   if (raw?.red_link && !guide) warnings.push(`[WARN] data/navigation.yaml footer.red_link: page "${raw.red_link}" not found.`);

@@ -9,6 +9,7 @@
  * - Label/message text is plain text only (escaped; raw HTML disallowed). Links go through sanitizeHref.
  */
 import { sanitizeHref } from './html-sanitizer.mjs';
+import { withTrailingSlash } from './site-paths.mjs';
 
 export const ALLOWED_TONES = new Set(['hidden', 'muted', 'default', 'notice', 'warning', 'strong']);
 export const ALLOWED_EXPORTS = new Set(['main', 'separate', 'exclude']);
@@ -242,7 +243,7 @@ function resolveOptionalLink(rawLink, basePrefix, validateInternalPath, contextL
   if (typeof validateInternalPath === 'function') {
     validateInternalPath(normalizedPath, contextLabel);
   }
-  return { link_href: `${basePrefix}${normalizedPath}`, link_external: false };
+  return { link_href: `${basePrefix}${withTrailingSlash(normalizedPath)}`, link_external: false };
 }
 
 /**

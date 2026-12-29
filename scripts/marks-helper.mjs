@@ -9,6 +9,7 @@
  */
 import crypto from 'node:crypto';
 import { sanitizeHref } from './html-sanitizer.mjs';
+import { withTrailingSlash } from './site-paths.mjs';
 
 /**
  * Compute deterministic SHA-256 hash of body.md content (excluding frontmatter).
@@ -107,7 +108,7 @@ export function parseMarkDefinitions({
       if (typeof validateInternalPath === 'function') {
         validateInternalPath(normalizedPath, `data/marks.yaml mark "${id}"`);
       }
-      linkHref = `${basePrefix}${normalizedPath}`;
+      linkHref = `${basePrefix}${withTrailingSlash(normalizedPath)}`;
       linkExternal = false;
     }
 

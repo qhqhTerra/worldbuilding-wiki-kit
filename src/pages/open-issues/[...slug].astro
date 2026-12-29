@@ -41,7 +41,7 @@ const pageNotice = messages['open_issues.notice'];
         {openIssues.map((item) => (
           <tr>
             <td>
-              <a class="wiki-link" href={`${base}/wiki/${item.entity_id}`}><strong>{item.entity_name}</strong></a>
+              <a class="wiki-link" href={`${base}/wiki/${item.entity_id}/`}><strong>{item.entity_name}</strong></a>
               <div style="font-size:0.76rem; color:var(--mw-muted);">
                 {bodyKindLabel(item.body_kind)}
               </div>
@@ -52,7 +52,7 @@ const pageNotice = messages['open_issues.notice'];
             </td>
             <td>{item.detail}</td>
             <td>
-              <a href={`${base}/wiki/${item.entity_id}#${item.anchor_id}`}>該当箇所へ →</a>
+              <a href={`${base}/wiki/${item.entity_id}/#${item.anchor_id}`}>該当箇所へ →</a>
             </td>
           </tr>
         ))}

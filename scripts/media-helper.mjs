@@ -199,7 +199,7 @@ export function collectAndCopyMedia({ dataDir, entitiesDir, publicDir, generated
     const record = {
       id,
       page_slug: pageSlug,
-      page_url: imagePages ? `${basePrefix}/image/${encodeURIComponent(pageSlug)}` : '',
+      page_url: imagePages ? `${basePrefix}/image/${encodeURIComponent(pageSlug)}/` : '',
       scope, // 'shared' | 'entity'
       entity_folder: entityFolder || null,
       file_rel: fileRel,

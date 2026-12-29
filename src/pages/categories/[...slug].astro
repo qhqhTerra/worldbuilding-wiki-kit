@@ -41,13 +41,13 @@ const treeRows = (db.category_root_ids || []).flatMap((rid) => buildTreeItems(ri
       {treeRows.map((row) => (
         <li style={`margin:0.25rem 0; padding-left:${row.depth * 1.35}rem;`}>
           {row.depth > 0 && <span style="color:var(--mw-muted);">└ </span>}
-          <a href={`${base}/categories/${row.cat.id}`}><strong>{row.cat.name}</strong></a>
+          <a href={`${base}/categories/${row.cat.id}/`}><strong>{row.cat.name}</strong></a>
           <span style="color:var(--mw-muted); font-size:0.84rem;">
             {' '}（{isShown('categories.id_label') && <><code>{row.cat.id}</code> ／ </>}{textWith('categories.member_count', { count: row.cat.entities.length })}）
           </span>
           {row.cat.main_entity && (
             <span style="font-size:0.84rem;">
-              {' '}— {text('categories.main_entity_label')}: <a class={row.cat.main_entity.has_article ? 'wiki-link' : 'wiki-link db-only-link'} href={`${base}/wiki/${row.cat.main_entity.id}`}>{row.cat.main_entity.name}</a>
+              {' '}— {text('categories.main_entity_label')}: <a class={row.cat.main_entity.has_article ? 'wiki-link' : 'wiki-link db-only-link'} href={`${base}/wiki/${row.cat.main_entity.id}/`}>{row.cat.main_entity.name}</a>
             </span>
           )}
         </li>
@@ -62,7 +62,7 @@ const treeRows = (db.category_root_ids || []).flatMap((rid) => buildTreeItems(ri
       <h2>{text('categories.uncategorized_heading')}</h2>
       <ul>
         {db.uncategorized_entities.map((u) => (
-          <li><a class="wiki-link" href={`${base}/wiki/${u.id}`}>{u.name}</a></li>
+          <li><a class="wiki-link" href={`${base}/wiki/${u.id}/`}>{u.name}</a></li>
         ))}
       </ul>
     </section>

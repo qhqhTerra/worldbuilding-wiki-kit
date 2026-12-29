@@ -307,7 +307,7 @@ test('3. U4 BOM, U5 boundary cases (explicit_only/idea stub collision), ambiguou
 
     // Ambiguous term "共通略称" must be withheld from auto-linking, while explicit [[amb_two]] works
     assert.ok(!tester.body_html.includes('>共通略称</a>'), 'Ambiguous term must not be auto-linked');
-    assert.ok(tester.body_html.includes('/wiki/amb_two">確定リンク</a>'));
+    assert.ok(tester.body_html.includes('/wiki/amb_two/">確定リンク</a>'));
 
     // Duplicate heading anchors -> 概要 and 概要_2
     assert.deepEqual(
@@ -403,7 +403,7 @@ body_kind: article
     assert.ok(ent.body_html.includes('<h2 id="正常見出し">正常見出し</h2>'));
     assert.ok(ent.body_html.includes('class="mw-inline-label mw-tone-warning" id="label-inline-1"'));
     assert.ok(ent.body_html.includes('class="fn-ref" id="fnref-1-1"'));
-    assert.ok(ent.body_html.includes('/wiki/alphania">アルファニア共和国</a>'));
+    assert.ok(ent.body_html.includes('/wiki/alphania/">アルファニア共和国</a>'));
 
     // Disallowed stripped
     assert.ok(!ent.body_html.includes('<script'));
@@ -495,7 +495,7 @@ test('5. Custom navigation.yaml, siteUrl/basePath override, backlink separation,
     // Backlink internal separation + public JSON compatibility
     const pubEntities = JSON.parse(fs.readFileSync(path.join(dir, 'public/entities.json'), 'utf-8'));
     const pubAlpha = pubEntities.find((e) => e.id === 'alphania');
-    assert.equal(pubAlpha.url, 'https://wiki.example.org/wiki/alphania');
+    assert.equal(pubAlpha.url, 'https://wiki.example.org/wiki/alphania/');
     assert.ok(Array.isArray(pubAlpha.backlinks));
     assert.ok(Array.isArray(alphania.body_backlinks));
     assert.ok(Array.isArray(alphania.addenda_mentions));
@@ -1002,7 +1002,7 @@ categories: [nations]
     assert.ok(entA.body_html.includes('mw-section-label'));
     const oldSecIdx = entA.body_html.indexOf('旧設定の補足');
     assert.ok(oldSecIdx > 0);
-    assert.ok(!entA.body_html.slice(oldSecIdx).includes('/wiki/alphania'), 'autolink: false section must suppress links');
+    assert.ok(!entA.body_html.slice(oldSecIdx).includes('/wiki/alphania/'), 'autolink: false section must suppress links');
 
     // Entity B must have empty resolved_labels (no status === 正史確定 heuristic)
     const entB = db.entities.find((e) => e.id === 'label_case_b');
@@ -1429,6 +1429,16 @@ function writeWorld(entities, files = {}) {
   return world;
 }
 
+/** Links to pages must end with "/": without it, static hosts answer with a redirect first. */
+function assertTrailingSlashes(dir) {
+  const dist = path.join(dir, 'dist');
+  const found = fs.readdirSync(dist, { recursive: true }).map(String).filter((f) => /\.(html|xml|json|txt)$/.test(f)).flatMap((f) =>
+    // JSON also holds the source of the articles, which stays as written
+    [...(fs.readFileSync(path.join(dist, f), 'utf-8').match(f.endsWith('.json') ? /"url": ?"[^"]*"/g : /[^]+/g) || []).join('\n').matchAll(/(?<!\/api)\/(?:wiki|categories|authors|image)\/[^\s"'<>()?#/]+(?=["'<)\s?#])/g)].map((m) => `${f}: ${m[0]}`)
+  );
+  assert.deepEqual(found, [], 'links to pages without a trailing slash');
+}
+
 function compileWorld(dir, world) {
   const res = runNode(dir, 'scripts/compile-db.mjs', [], { WBK_DATA_DIR: world });
   assert.equal(res.status, 0, res.stderr || res.stdout);
@@ -1475,13 +1485,13 @@ test('14. Namespaces: red links offer same-named pages from every fallback names
     assert.equal(get('db-only').base_name, '項目国');
 
     // An article exists: plain link only. The prefixed form still reaches the namespaced page
-    assert.ok(html('p_article').includes('/wiki/both">両方国</a> と <a'));
-    assert.ok(html('p_article').includes('/wiki/db-both">データベース:両方国</a>'));
+    assert.ok(html('p_article').includes('/wiki/both/">両方国</a> と <a'));
+    assert.ok(html('p_article').includes('/wiki/db-both/">データベース:両方国</a>'));
     assert.ok(!html('p_article').includes('stub-link'));
 
     // No article: every link is red, and both namespaces are offered once, in the configured order
     assert.equal(count(html('p_only'), 'class="stub-link"'), 3);
-    assert.match(html('p_only'), /<sup class="mw-ns-marks"><a [^>]*\/wiki\/db-only"[^>]*>［DB］<\/a><a [^>]*\/wiki\/idea-only"[^>]*>［案］<\/a><\/sup>/);
+    assert.match(html('p_only'), /<sup class="mw-ns-marks"><a [^>]*\/wiki\/db-only\/"[^>]*>［DB］<\/a><a [^>]*\/wiki\/idea-only\/"[^>]*>［案］<\/a><\/sup>/);
     assert.equal(count(html('p_only'), 'mw-ns-marks'), 1);
     assert.ok(html('p_alias').includes('［DB］') && !html('p_alias').includes('［案］'));
 
@@ -1490,13 +1500,13 @@ test('14. Namespaces: red links offer same-named pages from every fallback names
     assert.ok(!html('p_none').includes('mw-ns-marks'));
     assert.ok(html('db-only').includes('［案］') && !html('db-only').includes('［DB］'), 'a page must not offer itself');
 
-    assert.ok(html('p_direct').includes('/wiki/db-only">データベース:項目国</a>'));
-    assert.ok(html('p_direct').includes('/wiki/db-only">別名</a>'));
-    assert.ok(html('p_direct').includes('/wiki/memo-only">メモ:メモ国</a>'));
+    assert.ok(html('p_direct').includes('/wiki/db-only/">データベース:項目国</a>'));
+    assert.ok(html('p_direct').includes('/wiki/db-only/">別名</a>'));
+    assert.ok(html('p_direct').includes('/wiki/memo-only/">メモ:メモ国</a>'));
 
     // Plain text never links to a namespaced page by its bare name, but registered stubs offer it
     assert.equal(count(html('p_plain'), '<a '), 2);
-    assert.ok(html('p_plain').includes('/stubs/#stub_word') && html('p_plain').includes('/wiki/db-stub"'));
+    assert.ok(html('p_plain').includes('/stubs/#stub_word') && html('p_plain').includes('/wiki/db-stub/"'));
     assert.equal(count(html('p_stub'), 'mw-ns-marks'), 1);
     assert.equal(get('p_stub').toc[0].text, '登録語の略', 'marks must not appear in the table of contents');
     assert.ok(get('p_note').footnotes[0].html.includes('［DB］'));
@@ -1511,7 +1521,7 @@ test('14. Namespaces: red links offer same-named pages from every fallback names
 
     // Renaming the namespace keeps [[db:...]] working
     const renamed = compile(entities, { 'namespaces.yaml': namespaces('資料'), 'stubs.yaml': stubs });
-    assert.ok(renamed.get('p_direct').body_html.includes('/wiki/db-only">資料:項目国</a>'));
+    assert.ok(renamed.get('p_direct').body_html.includes('/wiki/db-only/">資料:項目国</a>'));
 
     // Without namespaces.yaml nothing is offered, and the leftover `namespace` field is reported
     const without = compile({ a: { meta: 'name: A', body: '[[B国]]' }, b: { meta: 'name: B\nnamespace: db', body: 'b' } });
@@ -1570,11 +1580,11 @@ https://example.com/a_(b)を参照。（https://example.com/c）と https://exam
 
     assert.ok(html.includes('<code>[[ガンマ国]]</code> と <code>[^1]</code>'));
     assert.ok(html.includes('[[ガンマ国]] [^1]\n```\n[^1]: コード例の定義'), 'a longer fence contains shorter ones');
-    assert.ok(html.includes('/wiki/target">本物のリンク</a>'), 'stray backticks in different paragraphs are not code');
+    assert.ok(html.includes('/wiki/target/">本物のリンク</a>'), 'stray backticks in different paragraphs are not code');
     assert.ok(!html.includes('WBKCODE') && !html.includes('WBKTOKEN'));
 
     const note = page.footnotes[0];
-    assert.match(note.html, /^出典は <a class="wiki-link" href="[^"]*\/wiki\/target">ガンマ国<\/a> と <code>\[\[ガンマ国\]\]<\/code>$/);
+    assert.match(note.html, /^出典は <a class="wiki-link" href="[^"]*\/wiki\/target\/">ガンマ国<\/a> と <code>\[\[ガンマ国\]\]<\/code>$/);
     assert.equal(note.text, '出典は [[ガンマ国]] と `[[ガンマ国]]`');
 
     assert.ok(html.includes('共和国<strong>「第二共和国」</strong>として、<strong>普通の太字</strong>'));
@@ -1652,6 +1662,7 @@ edit_history: [{ date: "2026-01-02", editor: someone, recorded_by: helper, summa
       (k) => !['header.notice.public', 'media.empty'].includes(k) && !html.includes(`&lt;&lt;${k}&gt;&gt;`) && !html.includes(`<<${k}>>`)
     );
     assert.deepEqual(missing, [], 'defined but not shown anywhere');
+    assertTrailingSlashes(dir);
 
     // 2) Hidden parts, renamed body kind, roles
     const small = writeWorld({
@@ -1923,7 +1934,7 @@ body_kind: article
     const built = runNode(dir, 'node_modules/astro/astro.js', ['build'], env);
     assert.equal(built.status, 0, built.stderr || built.stdout);
     const page = fs.readFileSync(path.join(dir, 'dist/image/北の旗_svg/index.html'), 'utf-8');
-    for (const part of ['北の国旗', '甲さんの投稿（2026年12月）', 'href="/w/wiki/north"', `src="${north.public_url}"`]) assert.ok(page.includes(part), part);
+    for (const part of ['北の国旗', '甲さんの投稿（2026年12月）', 'href="/w/wiki/north/"', `src="${north.public_url}"`]) assert.ok(page.includes(part), part);
     const article = fs.readFileSync(path.join(dir, 'dist/wiki/north/index.html'), 'utf-8');
     assert.equal(article.split(`href="${south.page_url}"`).length - 1, 3, 'linked from the Infobox, the body, and the credit list');
   } finally {
@@ -1956,7 +1967,7 @@ test('20. Aliases: a page name wins over an alias in any order, and shared alias
     }, { 'namespaces.yaml': 'namespaces:\n  - { id: db, name: 資料, fallback: true }\n' });
     const { get, warnings } = compileWorld(dir, world);
     const targets = [...get('links').body_html.matchAll(/\/wiki\/([^"]+)"/g)].map((m) => m[1]);
-    assert.deepEqual(targets, ['z_kou_land', 'a_kou_state', 'a_otsu_land', 'z_otsu_state', 'share_1', 'share_2', 'z_id_page', 'db-1']);
+    assert.deepEqual(targets, ['z_kou_land/', 'a_kou_state/', 'a_otsu_land/', 'z_otsu_state/', 'share_1/', 'share_2/', 'z_id_page/', 'db-1/']);
 
     const shared = warnings.split('\n').filter((w) => w.includes('is shared by'));
     assert.equal(shared.length, 2, shared.join('\n'));
@@ -1983,7 +1994,7 @@ test('21. Section links: [[page#heading]] reaches the heading, and llms.txt poin
     });
     const { get, warnings } = compileWorld(dir, world);
     const hrefs = [...get('links').body_html.matchAll(/href="([^"]+)"/g)].map((m) => decodeURIComponent(m[1]).replace(/^.*\/wiki\//, ''));
-    assert.deepEqual(hrefs.filter((h) => !h.includes('/stubs/')), ['land#概要', 'land#[12]_乙州_丙', 'sharp', 'db-1#歴史', 'db-1', 'land', 'land#100']);
+    assert.deepEqual(hrefs.filter((h) => !h.includes('/stubs/')), ['land/#概要', 'land/#[12]_乙州_丙', 'sharp/', 'db-1/#歴史', 'db-1/', 'land/', 'land/#100']);
     assert.ok(get('links').body_html.includes('>甲国#概要</a>'), 'without a label, the target is shown as written');
     assert.match(warnings, /unresolved explicit link "\[\[無い国#歴史\]\]"/);
 
@@ -2041,7 +2052,7 @@ test('22. Old ids, navboxes, smaller images, full-text search, and the empty ima
 
     // Old ids
     assert.match(read('wiki/old-north/index.html'), /url=\/w\/wiki\/north\/"/);
-    assert.ok(read('wiki/south/index.html').includes('href="/w/wiki/north">昔のidで書いたリンク</a>'));
+    assert.ok(read('wiki/south/index.html').includes('href="/w/wiki/north/">昔のidで書いたリンク</a>'));
     const warnings = db.warnings.join('\n');
     for (const part of ['"south" is the id of a page today', '"a/b" cannot be used', '"old-north" is in both']) assert.ok(warnings.includes(part), part);
     assert.ok(!read('sitemap-0.xml').includes('old-north'));
@@ -2049,7 +2060,7 @@ test('22. Old ids, navboxes, smaller images, full-text search, and the empty ima
     // Navboxes appear on the pages they link to, and do not count as mentions
     const [north, south, east] = ['north', 'south', 'east'].map((id) => read(`wiki/${id}/index.html`));
     assert.ok(north.includes('大陸の国') && south.includes('大陸の国') && !east.includes('大陸の国'));
-    assert.match(north, /<td[^>]*>北国 ・ <a class="wiki-link" href="\/w\/wiki\/south">南<\/a> ・ <(a|span) class="stub-link"/);
+    assert.match(north, /<td[^>]*>北国 ・ <a class="wiki-link" href="\/w\/wiki\/south\/">南<\/a> ・ <(a|span) class="stub-link"/);
     assert.deepEqual(db.entities.find((e) => e.id === 'south').backlinks, []);
     assert.ok(warnings.includes('navboxes[1] needs'));
 
@@ -2078,7 +2089,7 @@ test('22. Old ids, navboxes, smaller images, full-text search, and the empty ima
 test('23. Help pages stay out of lists, search and files for LLMs, and links to site paths get the base path', () => {
   const dir = createIsolatedCopy();
   const world = writeWorld({
-    guide: { meta: 'name: 使い方\nnamespace: help', body: '[[北国]] [一覧](/db/?type=x) [済み](/w/db/) [外](https://example.org/a) [要検討: 見本]' },
+    guide: { meta: 'name: 使い方\nnamespace: help', body: '[[北国]] [一覧](/db?type=x) [済み](/w/db) [節](/wiki/north#a) [データ](/llms.txt) [外](https://example.org/a) [要検討: 見本]' },
     north: { meta: 'name: 北国', body: '[一覧](/categories/)' },
   }, {
     'namespaces.yaml': 'namespaces: [{ id: help, name: ヘルプ, content: false }]\n',
@@ -2093,12 +2104,14 @@ test('23. Help pages stay out of lists, search and files for LLMs, and links to 
       assert.equal(res.status, 0, res.stderr || res.stdout);
     }
     const read = (rel) => fs.readFileSync(path.join(dir, 'dist', rel), 'utf-8');
+    assertTrailingSlashes(dir);
     const guide = read('wiki/guide/index.html');
     assert.ok(guide.includes('ヘルプ:使い方'));
-    for (const href of ['/w/db/?type=x', '/w/db/', 'https://example.org/a']) assert.ok(guide.includes(`href="${href}"`), href);
+    for (const href of ['/w/db/?type=x', '/w/db/', '/w/wiki/north/#a', '/w/llms.txt', 'https://example.org/a']) assert.ok(guide.includes(`href="${href}"`), href);
     assert.ok(read('wiki/north/index.html').includes('href="/w/categories/">一覧</a>'));
 
     const home = read('index.html');
+    assert.match(home, /<link rel="canonical" href="[^"]*\/w\/">/);
     assert.equal(home.split('ヘルプ:使い方').length - 1, 1, 'one link at the top of the main page');
     assert.ok(home.includes('data-slot="homepage-help"'));
     for (const rel of ['db/index.html', 'categories/index.html', 'entities.json', 'llms.txt', 'bundles/all-main.md']) assert.ok(!read(rel).includes('使い方'), rel);
@@ -2148,21 +2161,21 @@ test('25. Footer pages: red until written, red links lead to the writing guide, 
   try {
     assert.deepEqual(footer({ copyright, guide }, { 'namespaces.yaml': namespaces }), {
       pages: [
-        [`${site}:著作権`, '著作権', 'copyright', '/wiki/copyright'],
-        [`${site}:${site}について`, `${site}について`, null, '/wiki/guide'],
-        [`${site}:免責事項`, '免責事項', null, '/wiki/guide'],
+        [`${site}:著作権`, '著作権', 'copyright', '/wiki/copyright/'],
+        [`${site}:${site}について`, `${site}について`, null, '/wiki/guide/'],
+        [`${site}:免責事項`, '免責事項', null, '/wiki/guide/'],
       ],
       warnings: '',
       sidebar: 3,
     });
-    assert.deepEqual(footer({ copyright }, { 'namespaces.yaml': namespaces }).pages.map((p) => p[3]), ['/wiki/copyright', null, null], 'no guide, no link');
+    assert.deepEqual(footer({ copyright }, { 'namespaces.yaml': namespaces }).pages.map((p) => p[3]), ['/wiki/copyright/', null, null], 'no guide, no link');
     assert.deepEqual(footer({ guide: { meta: 'name: A', body: '本文' } }, {}).pages, [], 'nothing without the namespace');
 
     const custom = footer({ copyright, guide: { ...guide, meta: 'name: 手順\nnamespace: help' } }, {
       'namespaces.yaml': namespaces,
       'navigation.yaml': 'footer: { pages: ["project:規約", "無い:X"], red_link: "help:手順" }\n',
     });
-    assert.deepEqual([custom.pages, custom.sidebar], [[[`${site}:規約`, '規約', null, '/wiki/guide']], 3]);
+    assert.deepEqual([custom.pages, custom.sidebar], [[[`${site}:規約`, '規約', null, '/wiki/guide/']], 3]);
     assert.match(custom.warnings, /^\[WARN\] data\/navigation\.yaml footer\.pages: "無い:X" [^\n]*$/);
     assert.deepEqual(footer({ copyright }, { 'namespaces.yaml': namespaces, 'navigation.yaml': 'footer: { pages: [] }\n' }).pages, []);
   } finally {

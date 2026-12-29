@@ -113,6 +113,11 @@ export function resolveSitePaths(rawConfig = {}, env = process.env) {
   };
 }
 
+/** Pages are folders, so "/wiki/a" costs a redirect on static hosts and "/wiki/a/" does not. Files such as /llms.txt stay as they are. */
+export function withTrailingSlash(sitePath) {
+  return sitePath.replace(/^[^?#]*/, (p) => (p.endsWith('/') || /\.[^/]+$/.test(p) ? p : `${p}/`));
+}
+
 /**
  * Return normalized siteConfig with all defaults applied so callers never have to check missing nested keys.
  */

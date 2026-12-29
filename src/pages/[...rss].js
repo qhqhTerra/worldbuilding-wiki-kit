@@ -19,7 +19,7 @@ export function GET(context) {
       title: `${prefix}${rc.entity_name}${actor}`,
       pubDate,
       description: rc.summary || `${rc.entity_name} の更新`,
-      link: `${base}/wiki/${rc.entity_id}`,
+      link: `${base}/wiki/${rc.entity_id}/`,
     };
   });
 

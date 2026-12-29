@@ -25,7 +25,7 @@ function detailOf(e) {
       {g.items.map((e) => (
         <li>
           {e.code && <code style="margin-right:0.25rem;">[{e.code}]</code>}
-          <a class={e.has_article ? 'wiki-link' : 'wiki-link db-only-link'} href={`${base}/wiki/${e.id}`}>{e.name}</a>
+          <a class={e.has_article ? 'wiki-link' : 'wiki-link db-only-link'} href={`${base}/wiki/${e.id}/`}>{e.name}</a>
           {detailOf(e) && <span style="color:var(--mw-muted); font-size:0.85em;">（{detailOf(e)}）</span>}
         </li>
       ))}

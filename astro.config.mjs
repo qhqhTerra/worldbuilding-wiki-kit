@@ -19,7 +19,7 @@ export default defineConfig({
   output: 'static',
   site: siteOrigin,
   base: astroBase,
-  trailingSlash: 'ignore',
+  trailingSlash: 'ignore', // 'always' makes /rss.xml a 404 on the dev server; the tests check the links instead
   redirects,
   // Load the next page when the pointer reaches its link. Links to large files opt out with data-astro-prefetch="false"
   prefetch: { prefetchAll: true, defaultStrategy: 'hover' },

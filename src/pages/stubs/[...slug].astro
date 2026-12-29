@@ -39,7 +39,7 @@ const stubLabel = messages['namespace.stub'].text;
               {s.mentioned_in?.length > 0 ? (
                 <ul style="margin:0; padding-left:1.1rem;">
                   {s.mentioned_in.map((m) => (
-                    <li><a class="wiki-link" href={`${base}/wiki/${m.id}`}>{m.name}</a></li>
+                    <li><a class="wiki-link" href={`${base}/wiki/${m.id}/`}>{m.name}</a></li>
                   ))}
                 </ul>
               ) : (

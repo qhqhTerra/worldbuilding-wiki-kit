@@ -76,7 +76,7 @@ const showHistory = isShown('media.columns.history');
               {m.used_in?.length > 0 ? (
                 <ul style="margin:0; padding-left:1.1rem;">
                   {m.used_in.map((u) => (
-                    <li><a class="wiki-link" href={`${base}/wiki/${u.id}`}>{u.name}</a></li>
+                    <li><a class="wiki-link" href={`${base}/wiki/${u.id}/`}>{u.name}</a></li>
                   ))}
                 </ul>
               ) : (

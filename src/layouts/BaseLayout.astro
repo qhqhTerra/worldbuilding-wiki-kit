@@ -2,6 +2,7 @@
 import '../styles/mediawiki.css';
 import db from '../generated/db.json';
 import { isShown, text, textWith } from '../lib/messages.mjs';
+import { withTrailingSlash } from '../../scripts/site-paths.mjs';
 
 interface Props {
   title?: string;
@@ -28,7 +29,7 @@ const {
 const base = db.base_prefix || '';
 const fullTitle = title === config.siteName ? title : `${title} - ${config.siteName}`;
 const navGroups = Array.isArray(db.navigation) ? db.navigation : [];
-const canonicalPath = Astro.url?.pathname || `${base}/`;
+const canonicalPath = withTrailingSlash(Astro.url?.pathname || `${base}/`);
 const canonicalUrl = `${db.site_origin}${canonicalPath}`;
 
 const headerNotice = config.noindexTestMode
