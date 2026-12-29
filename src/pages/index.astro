@@ -9,7 +9,7 @@ const config = db.config;
 const messages = db.messages || {};
 const base = db.base_prefix || '';
 const entities = db.entities.filter((e) => e.is_content);
-const helpPages = db.entities.filter((e) => !e.is_content);
+const helpPages = db.entities.filter((e) => !e.is_content && !db.footer_pages.some((p) => p.id === e.id));
 const completedArticles = entities.filter((e) => e.body_kind === 'article');
 const factsheets = entities.filter((e) => e.body_kind === 'factsheet');
 const dbOnly = entities.filter((e) => e.body_kind === 'none');

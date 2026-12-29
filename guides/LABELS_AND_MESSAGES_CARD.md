@@ -119,10 +119,11 @@ open_issues.notice:
 - 画像の一覧：`media.subtitle`（`{count}` は件数に置換。`tone: hidden` で非表示） / `media.columns.preview` / `media.columns.file` / `media.columns.title` / `media.columns.credit` / `media.columns.history`（`file` と `history` は `tone: hidden` で列ごと非表示） / `media.unused` / `media.history_link` / `media.empty`（画像が1枚もないとき）
 - 層の呼び方：`body_kind.article` / `body_kind.factsheet` / `body_kind.none`（それぞれ `_long`、`factsheet` と `none` は `_short` もあり。書かなければ同じ語になる）
 - トップページ：`home.intro` / `home.articles.heading` / `home.database.heading` / `home.guide.heading`（`tone: hidden` で欄ごと非表示） / `home.ungrouped_label` / `home.search_button`
+- フッターの、まだない案内ページにマウスを乗せたときの文：`footer.missing_page_title`（`{name}` はページ名）
 - フッターの補足文：`footer.notice`（`tone: hidden` で非表示。ライセンスの文は `data/licenses.yaml` に書く）
 - 記事ページ：`article.last_edit_label` / `article.primary_author_label` / `article.infobox.id_label`（`tone: hidden` で行ごと非表示） / `article.infobox.aliases_label` / `article.sub_articles.heading` / `article.footnotes.heading` / `article.addenda.heading` / `article.backlinks.heading` / `article.ai_summary.summary`
 - 権利と編集履歴：`article.provenance.heading` / `article.contributors_label` / `article.edit_history.summary` / `article.edit_history.default_role` / `article.recorded_by_label`
-- 画像ごとのページ（作者、ライセンス、出典、使用しているページ、未記載の語は、画像の一覧でも使う）：`image.page_label` / `image.original_label` / `image.author_label` / `image.license_label` / `image.source_label` / `image.used_in_label` / `image.history_label` / `image.empty_value`
+- 画像ごとのページ（作者、投稿者、ライセンス、出典、使用しているページ、未記載の語は、画像の一覧でも使う）：`image.page_label` / `image.original_label` / `image.author_label` / `image.uploader_label` / `image.license_label` / `image.source_label` / `image.used_in_label` / `image.history_label` / `image.empty_value`
 - `header.notice.test` / `header.notice.public`
 - `article.banner.factsheet` / `article.banner.none`
 - `article.infobox.reviewed_label`

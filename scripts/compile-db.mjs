@@ -46,6 +46,7 @@ import {
 } from './vocab-and-infobox.mjs';
 import { writeExportBundles } from './export-bundles.mjs';
 import { maskCode, mdParser } from './markdown-source.mjs';
+import { resolveFooterPages } from './footer-pages.mjs';
 import { applyNamespaceToEntity, createNamespaceIndex, parseNamespaces, warnSharedAliases } from './namespaces.mjs';
 import { parseNavboxes } from './navboxes.mjs';
 import { createEntityComparator, resolveSortLocale } from './sorting.mjs';
@@ -857,6 +858,7 @@ function resolveNavigation({ config, basePrefix, messages, validateInternalPath,
   }
 
   const parsed = loadYamlSafe(rawText, 'data/navigation.yaml');
+  if (parsed.footer && !parsed.sidebar) return buildDefaultNavigation(config, basePrefix, messages);
   const rawGroups = Array.isArray(parsed.sidebar) ? parsed.sidebar : [];
   if (rawGroups.length === 0) {
     warnings.push('[WARN] data/navigation.yaml has no sidebar groups; falling back to default sidebar.');
@@ -979,6 +981,7 @@ async function main() {
     const rec = mediaRegistry.resolveLocalMedia(`/media/${String(m.file).replace(/^\/?(?:media\/)?/, '')}`, null, 'data/media.yaml');
     if (!rec) continue;
     if (m.title) rec.title = String(m.title);
+    if (m.uploader) rec.uploader = String(m.uploader);
     if (m.author) rec.author = String(m.author);
     if (m.license) rec.license = String(m.license);
     if (m.description) rec.description = String(m.description);
@@ -1079,7 +1082,7 @@ async function main() {
 
   // 1c. Page namespaces (optional)
   const namespacesRaw = loadYamlSafe(readTextIfExists(path.join(DATA_DIR, 'namespaces.yaml')), 'data/namespaces.yaml');
-  const namespaces = parseNamespaces(namespacesRaw, interwikiPrefixes, warnings);
+  const namespaces = parseNamespaces(namespacesRaw, interwikiPrefixes, warnings, config.siteName);
 
   // 2. Stubs
   const stubsRaw = loadYamlSafe(readTextIfExists(path.join(DATA_DIR, 'stubs.yaml')), 'data/stubs.yaml');
@@ -1799,6 +1802,7 @@ async function main() {
       const rec = mediaRegistry.resolveLocalMedia(m.file, e.folder_name, `${metaCtx} (media)`);
       if (!rec) continue;
       if (m.title && !rec.title) rec.title = String(m.title);
+      if (m.uploader && !rec.uploader) rec.uploader = String(m.uploader);
       if (m.author && !rec.author) rec.author = String(m.author);
       if (m.license && !rec.license) rec.license = String(m.license);
       if (m.description && !rec.description) rec.description = String(m.description);
@@ -1813,10 +1817,15 @@ async function main() {
   }
 
   for (const rec of mediaRegistry.allRecords) {
-    const actor = resolveActorInfo(rec.author);
-    rec.author_label = actor.label;
-    rec.author_id = actor.id;
-    rec.author_has_profile = actor.has_profile;
+    // Without a written uploader, a folder right under data/media/ that has the name of a registered person tells it
+    const [folder, ...inside] = rec.scope === 'shared' ? rec.file_rel.split('/') : [];
+    if (!rec.uploader && inside.length > 0 && authorKeyMap.has(folder)) rec.uploader = folder;
+    for (const role of ['uploader', 'author']) {
+      const person = resolveActorInfo(rec[role]);
+      rec[`${role}_label`] = person.label;
+      rec[`${role}_id`] = person.id;
+      rec[`${role}_has_profile`] = person.has_profile;
+    }
   }
 
   for (const e of entities) {
@@ -1837,6 +1846,7 @@ async function main() {
             link_url: commonsSpec.filePageUrl,
             alt,
             caption,
+            uploader_label: '',
             author_label: '',
             license: '',
           });
@@ -1865,6 +1875,7 @@ async function main() {
         page_url: rec.page_url || '',
         alt,
         caption,
+        uploader_label: rec.uploader_label || '',
         author_label: rec.author_label || '',
         license: rec.license || '',
       });
@@ -1878,6 +1889,14 @@ async function main() {
     basePrefix,
     messages,
     validateInternalPath,
+    warnings,
+  });
+
+  const footerPages = resolveFooterPages({
+    raw: loadYamlSafe(readTextIfExists(path.join(DATA_DIR, 'navigation.yaml')), 'data/navigation.yaml').footer,
+    namespaceIndex,
+    siteName: config.siteName,
+    basePrefix,
     warnings,
   });
 
@@ -1936,6 +1955,7 @@ async function main() {
     absolute_base: absoluteBase,
     interwiki_prefixes: interwikiPrefixes,
     navigation,
+    footer_pages: footerPages,
     vocabularies,
     entities: displayEntities,
     authors: authorProfiles,
@@ -2108,12 +2128,12 @@ async function main() {
   if (mediaRegistry.allRecords.length === 0) {
     mediaReportLines.push('登録されている画像ファイルはありません。');
   } else {
-    mediaReportLines.push('| ファイル | タイトル・説明 | 作者 | ライセンス | 使用ページ |', '| :--- | :--- | :--- | :--- | :--- |');
+    mediaReportLines.push(`| ファイル | タイトル・説明 | ${messages['image.author_label'].text} | ${messages['image.uploader_label'].text} | ライセンス | 使用ページ |`, '| :--- | :--- | :--- | :--- | :--- | :--- |');
     for (const m of mediaRegistry.allRecords) {
       const desc = [m.title, m.description].filter(Boolean).join(' — ') || '—';
       const used = m.used_in.length > 0 ? m.used_in.map((u) => `${u.name} (\`${u.id}\`)`).join(', ') : '—';
       mediaReportLines.push(
-        `| \`${m.repo_rel}\` | ${desc.replace(/\|/g, '\\|')} | ${m.author_label || '—'} | ${m.license || '—'} | ${used} |`
+        `| \`${m.repo_rel}\` | ${desc.replace(/\|/g, '\\|')} | ${m.author_label || '—'} | ${m.uploader_label || '—'} | ${m.license || '—'} | ${used} |`
       );
     }
   }

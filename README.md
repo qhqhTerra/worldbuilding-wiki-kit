@@ -4,7 +4,7 @@ audience: [human_editors, external_llms]
 canonical_data_dir: data/
 guides_dir: guides/
 code_license: MIT
-content_license: CC-BY-SA-4.0
+content_license: see LICENSE-CONTENT.md
 ---
 
 # Worldbuilding Wiki Kit（共同創作データベース＆Wiki 汎用テンプレート）
@@ -50,14 +50,14 @@ Discord などを一次情報・議論の拠点としつつ、公開側を **Git
   3. **任意のAI要約（`ai_summary.md`）**: 長大な完成品記事で必要な場合のみ任意設置（非正本・再生成可）。
 - **ライセンス分離**:
   - プログラム・テンプレート（`src/`, `scripts/`, `.github/` 等）: **MIT License**（`LICENSE`）
-  - 創作データ（`data/` 配下）: **CC BY-SA 4.0**（`LICENSE-CONTENT.md`）
+  - 創作データ（`data/` 配下）: 初めから入っている見本はパブリックドメイン扱い。自分の企画のライセンスは自由に決められます（`LICENSE-CONTENT.md`）
 
 ---
 
 ## 自分の世界へ作り変える最短3ステップ
 
 1. **`site.config.mjs` を編集**: サイト名・左上ロゴ・`labels.authorNamespace`・`pages`（一覧ページの有効／無効）・`profileMode`・`repositoryUrl`・（独自ドメイン時は `siteUrl` / `basePath`）・（本番公開時は `noindexTestMode: false`）を設定します。サイドバーを変えたい場合は `data/navigation.yaml` を置きます。
-2. **`data/` を自分の世界へ差し替え**: `data/entities/`, `data/categories.md`, `data/stubs.yaml`, `data/authors.yaml`, `data/profiles/`, `data/interwiki.yaml` を入れ替えます。見本のページ（`data/entities/help_features/`）は、要らなければフォルダごと消します。`data/navboxes.yaml` もサンプルです。`data/licenses.yaml` はサンプルのライセンス（CC BY-SA 4.0）なので、必ず自分の企画のものに書き換えてください（全フィールド定義は [`guides/SCHEMA.md`](./guides/SCHEMA.md) を参照）。
+2. **`data/` を自分の世界へ差し替え**: `data/entities/`, `data/categories.md`, `data/stubs.yaml`, `data/authors.yaml`, `data/profiles/`, `data/interwiki.yaml` を入れ替えます。見本のページ（`data/entities/help_features/`）は、要らなければフォルダごと消します。書き方のページ（`data/entities/help_writing/`）は、自分の企画の決まりに書き換えて使えます。`data/navboxes.yaml` もサンプルです。`data/licenses.yaml` と `LICENSE-CONTENT.md` には、自分の企画のライセンスを書きます。決まるまでは未設定のままで使えます（全フィールド定義は [`guides/SCHEMA.md`](./guides/SCHEMA.md) を参照）。
 3. **GitHub Pages を有効化**: リポジトリの **Settings → Pages → Build and deployment → Source** を **`GitHub Actions`** に切り替えると、`main` ブランチへの反映ごとに自動ビルド＆公開されます。
 
 ---
@@ -75,9 +75,9 @@ Discord などを一次情報・議論の拠点としつつ、公開側を **Git
 | `data/labels.yaml`・`data/messages.yaml` | 任意：ページ／節／文中ラベル定義および UI 文言・6段階トーン上書き | 管理者（任意） |
 | `data/licenses.yaml` | 創作内容のライセンスを書く場所（名前と数は自由。ページごとに選べる） | 管理者 |
 | `data/vocabularies.yaml`・`data/infobox.yaml` | 任意：固定語彙バリデーション・種別別 Infobox 項目定義 | 管理者（任意） |
-| `data/navigation.yaml` | 任意：サイドバーの項目・グループ・外部リンク定義（未配置時は標準フォールバック） | 管理者（任意） |
+| `data/navigation.yaml` | 任意：サイドバーの項目・グループ・外部リンクと、フッターの案内ページの定義（未配置時は標準フォールバック） | 管理者（任意） |
 | `.github/CODEOWNERS.example` | 権限分離（編集者・審査者・管理者）用の GitHub CODEOWNERS ひな型 | 管理者（導入時） |
-| `data/authors.yaml` | 人物ID・呼称の対照表（未登録クレジット文字列でもビルド可） | 運営・編集者（任意） |
+| `data/authors.yaml` | 人物ID・呼称の対照表（未登録クレジット文字列でもビルド可）。画像のフォルダ名から投稿者を決めるときにも使う | 運営・編集者（任意） |
 | `data/profiles/<id>.md` | 自己紹介記事（配置した人のみ `/authors/<id>/` ページ生成） | 希望する参加者（任意） |
 | `data/interwiki.yaml` | 他Wikiへのインターウィキ定義（`$1` / `oldid=$2` / `User:$1`） | 管理者・編集者 |
 | `guides/` | 外部LLM・編集者向けの総合ガイド・変換規範・カスタマイズ逆引き（`CUSTOMIZE.md`）・設定カード・スキーマ早見表（`SCHEMA.md`）・キットを直すときの決まり（`DECISIONS.md`） | 参照用 |

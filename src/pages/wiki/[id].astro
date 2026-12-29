@@ -70,6 +70,8 @@ const combinedBacklinks = Array.isArray(entity.backlinks) ? entity.backlinks : [
 
 const factsheetBanner = messages['article.banner.factsheet'];
 const noneBanner = messages['article.banner.none'];
+// Next to an image: the author if written, otherwise the uploader. The image's own page shows both
+const personOf = (m) => ['author', 'uploader'].filter((role) => m[`${role}_label`]).map((role) => `${text(`image.${role}_label`)}: ${m[`${role}_label`]}`)[0];
 const searchable = entity.is_content ? '' : undefined; // help pages are not in the full-text search
 const nonCanonHeading = messages['article.non_canon_notes.heading'].text;
 const ideasSummary = messages['article.non_canon_notes.ideas_summary'].text;
@@ -221,9 +223,9 @@ const repoHistoryUrl = config.repositoryUrl
                   <img {...img.attributes} alt={img.alt || ''} loading="lazy" />
                 )}
                 {img.caption && <div class="mw-infobox-media-caption">{img.caption}</div>}
-                {(img.author_label || img.license) && (
+                {(personOf(img) || img.license) && (
                   <div class="mw-infobox-media-credit">
-                    {[img.author_label && `作者: ${img.author_label}`, img.license].filter(Boolean).join(' / ')}
+                    {[personOf(img), img.license].filter(Boolean).join(' / ')}
                   </div>
                 )}
               </>
@@ -663,7 +665,7 @@ const repoHistoryUrl = config.repositoryUrl
               ) : (
                 <span>{m.title || m.file_rel}</span>
               )}
-              {m.author_label && <>（作者: {m.author_label}）</>}
+              {personOf(m) && <>（{personOf(m)}）</>}
               {m.license && <> [{m.license}]</>}
               {m.source && (
                 <> — <a href={m.source} rel="noopener noreferrer">出典 ↗</a></>

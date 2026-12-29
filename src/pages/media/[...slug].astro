@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import db from '../../generated/db.json';
+import MediaPerson from '../../components/MediaPerson.astro';
 import { resized } from '../../lib/images.js';
 import { isShown, text, textWith } from '../../lib/messages.mjs';
 
@@ -61,18 +62,8 @@ const showHistory = isShown('media.columns.history');
               {!m.title && !m.description && <span style="color:var(--mw-muted);">{showFile ? '—' : m.file_rel}</span>}
             </td>
             <td style="font-size:0.85rem;">
-              <div>
-                {text('image.author_label')}:{' '}
-                {m.author_label ? (
-                  m.author_has_profile && m.author_id ? (
-                    <a href={`${base}/authors/${m.author_id}`}>{m.author_label}</a>
-                  ) : (
-                    <span>{m.author_label}</span>
-                  )
-                ) : (
-                  <span style="color:var(--mw-muted);">{text('image.empty_value')}</span>
-                )}
-              </div>
+              {m.author_label && <div>{text('image.author_label')}: <MediaPerson media={m} role="author" /></div>}
+              <div>{text('image.uploader_label')}: <MediaPerson media={m} role="uploader" /></div>
               <div>{text('image.license_label')}: {m.license || text('image.empty_value')}</div>
               {m.source && (
                 <div>

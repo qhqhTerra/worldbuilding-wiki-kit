@@ -8,14 +8,14 @@
  */
 
 /** Parse data/namespaces.yaml. The order is kept: marks are shown in this order. */
-export function parseNamespaces(rawObj, interwikiPrefixes, warnings) {
+export function parseNamespaces(rawObj, interwikiPrefixes, warnings, siteName) {
   const rawList = Array.isArray(rawObj?.namespaces) ? rawObj.namespaces : [];
   const namespaces = [];
   const usedKeys = new Set();
   rawList.forEach((spec, idx) => {
     const ctx = `data/namespaces.yaml namespaces[${idx}]`;
     const id = String(spec?.id ?? '').trim();
-    const name = String(spec?.name ?? '').trim();
+    const name = String(spec?.name ?? (id === 'project' ? siteName : '')).trim(); // as in MediaWiki, named after the site
     if (!id || !name || /[:|[\]]/.test(id + name)) {
       warnings.push(`[WARN] ${ctx}: "id" and "name" are required and must not contain ":", "|", "[" or "]"; skipped.`);
       return;

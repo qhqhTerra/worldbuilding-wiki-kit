@@ -145,7 +145,7 @@ ai_direct_edit: forbidden
 
 ### 4.1 公式の創作画像（リポジトリ内画像）
 
-- **配置場所（`data/` 集約で CC ライセンス境界を維持）**：
+- **配置場所（創作内容は `data/` に集める）**：
   - 記事固有画像：`data/entities/<id>/` 以下（`maps/`・`portraits/` 等の任意サブフォルダ可）。本文からは `./flag.png` や `./maps/loc.png` で参照。
   - サイト共有画像：`data/media/` 以下。本文からは `/media/world_map.png` で参照。
   - ビルド時に `public/media/` へ画像拡張子（`.png` / `.jpg` / `.jpeg` / `.webp` / `.gif` / `.avif` / `.svg`）のみ自動クリーンコピーされ、公開ベースパス（`basePrefix`）が自動付与されます。
@@ -156,13 +156,15 @@ ai_direct_edit: forbidden
   - `![視覚的な代替テキスト](./flag.png "表示キャプション")`：独立した画像段落で Markdown の `title`（`"..."`）を付けた場合のみ、`<figure class="mw-thumb">`＋`<figcaption>` を自動生成します。
   - MediaWiki 風の右寄せ・中央寄せ等を明示したい場合は、許可された固定クラス付き `<figure class="mw-thumb mw-thumb-right"><img src="./flag.png" alt="視覚説明"><figcaption>キャプション</figcaption></figure>` を使います。
 - **任意クレジットと一括一覧（`/media/`）**：
-  - 共有画像は `data/media.yaml`（`media: [{ file, title, author, license, source, description }]`）、記事固有画像は各 `meta.yaml` の `media:` 配列へ任意記載できます（未記載でも表示可）。
+  - 共有画像は `data/media.yaml`（`media: [{ file, title, author, uploader, license, source, description }]`）、記事固有画像は各 `meta.yaml` の `media:` 配列へ任意記載できます（未記載でも表示可）。
+  - 画像の投稿者は、`uploader` に書いた名前です。書いていなければ、`data/media/` のすぐ下のフォルダの名前を見ます。それが `data/authors.yaml` に登録した名前（`id`、`display_name`、`former_names`、`match_names`）のどれかと同じなら、その人が投稿者になります。どちらでもなければ「未記載」です
+  - 画像の作者は、`author` に書いたときだけ出ます。投稿者が作者だとは限らないので、推測しません。自作だと示すときは、自分の名前を書きます。記事の中の画像のそばには、作者があれば作者、なければ投稿者が出ます
   - `source` には、URLのほか、「〇〇さんの投稿（2026年12月）」のような文も書けます。URLはリンクになり、文はそのまま表示されます。
-  - 全画像は `/media/` 一覧ページ（`pages.media` で切替可）および `public/media-report.md` へ自動集計され、作者リンク・使用記事逆引き・GitHub ファイル履歴リンクが付与されます。
+  - 全画像は `/media/` 一覧ページ（`pages.media` で切替可）および `public/media-report.md` へ自動集計され、作者と投稿者のリンク・使用記事逆引き・GitHub ファイル履歴リンクが付与されます。
 - **画像ごとのページ（`/image/...`）**：`site.config.mjs` の `pages.images` を `true` にすると作られ、本文と Infobox の画像をクリックして開けるようになります（既定 `false`）。
-  - 大きな画像、作者、出典、ライセンス、使用しているページを自動で表示します。本文を書く場所はありません。
+  - 大きな画像、作者、投稿者、出典、ライセンス、使用しているページを自動で表示します。本文を書く場所はありません。
   - ここから元の画像を開けます。
-  - 作者が自分でリンクを付けた画像（`[![代替](./a.png)](https://...)`）は、そのリンクのままになります。
+  - 本文でリンクを付けた画像（`[![代替](./a.png)](https://...)`）は、そのリンクのままになります。
   - ※ 個別に長文解説・カテゴリ・編集履歴を持たせたい大作地図や国旗などは、専用の `File:` 名前空間を作らず、通常のエンティティ（`data/entities/<id>/`）として自由に記事化してください。記事の先頭に `<figure class="mw-thumb mw-thumb-wide"><img src="/media/map.png" alt="視覚説明"><figcaption>キャプション</figcaption></figure>` と書くと、横幅いっぱいに表示されます。
 - **縮小版**：本文、Infobox、`/media/` には、Astro が自動で作る縮小版（PNG、JPEG、WebP、AVIF）が画面の幅に合わせて出ます。画像ごとのページと「元の大きさで開く」では、置いたままの元の画像が出ます。SVG、GIF、拡張子が大文字の画像は、どこでも元のまま出ます。
 - **差し替えと、別の版**：同じ画像の描き直しは、同じファイル名で上書きします。使っている全ページが新しくなり、前の版は GitHub の変更履歴で見られます。作中の別の時代の地図や国旗は、別のファイル名にします（例：`flag_1900.png`）。上書きすると、過去を扱う記事の画像まで変わってしまいます。
@@ -312,7 +314,7 @@ types:
     - { id: idea, name: アイディア, fallback: true }
   ```
   - `id`: 変えない内部名。`meta.yaml` の `namespace` に書きます。`[[db:対象]]` は `name` を後で変えても通じます
-  - `name`: ページ名の頭に付く語（例：`データベース:対象`）
+  - `name`: ページ名の頭に付く語（例：`データベース:対象`）。`id` が `project` のときは省略でき、サイト名になります（MediaWiki のプロジェクト名前空間と同じ）
   - `mark`: 赤リンクに添える印（省略時は `name`）
   - `fallback`: `true` にすると、`[[対象]]` の記事がないとき、赤リンクの横に同じ名前（または別名）のページへのリンクを印で添えます。複数の名前空間で見つかれば、上に書いた順にすべて並べます。同じページへの印は、1つの記事の中で最初の1回だけ付きます。`data/stubs.yaml` に登録した語にも付きます
   - `content`: 作品の内容ではない、使い方などのページなら `false` にします（MediaWiki のヘルプに当たるもの）。`/db/`、本文の検索、件数、`entities.json`、`llms.txt`、まとめ Markdown、言及しているページには入らず、メインページの上のほうにリンクが出ます
@@ -332,10 +334,10 @@ types:
   - 枠の中のリンクは「この項目に言及しているページ」には数えません
 - **`data/licenses.yaml`（任意）**: 創作内容のライセンスを書く場所です。各ページの一番下に表示されます。キットに決まった種類はなく、名前も数も自由です。未配置時は何も表示しません。
   ```yaml
-  default: 未定
+  default: 未設定
   licenses:
-    未定:
-      text: ライセンスはまだ決まっていません。
+    未設定:
+      text: ※設定するとライセンスがここに表示されます。
     記事用:
       text: この記事は {license} の下で公開されています。
       name: CC BY-SA 4.0
@@ -356,7 +358,13 @@ types:
           path: /db/?type=country
         - label: 外部コミュニティ
           url: https://example.org/community
+  footer:
+    pages: ["project:著作権", "project:免責事項"]
+    red_link: help:記事の書き方
   ```
+  - `footer` は、各ページのいちばん下に並べる、サイトについての案内ページです（MediaWiki のフッターに当たるもの）。まだないページは赤リンクになります
+  - `footer.pages`: 「名前空間の `id`:ページの名前」を並べます。省略すると、`data/namespaces.yaml` に `project` があれば「著作権」「（サイト名）について」「免責事項」が並びます。`[]` なら何も出しません
+  - `footer.red_link`: 赤リンクを押したときに開くページ。省略すると `help:記事の書き方` です。そのページもなければ、リンクのない赤い文字になります
 - **`site.config.mjs`**:
   - `siteUrl` / `basePath`: 独自ドメイン・サブパス公開時の明示上書き（未指定時は自動算出）
   - `repositoryBranch`: GitHub 変更履歴リンクの対象ブランチ（既定 `'main'`）

@@ -1638,6 +1638,7 @@ edit_history: [{ date: "2026-01-02", editor: someone, recorded_by: helper, summa
       sheet: { meta: 'name: D', body: '項目' },
     }, {
       'categories.md': '- C [id: c, main: full]\n  - D [id: d]\n',
+      'namespaces.yaml': 'namespaces: [{ id: project, content: false }]\n',
       'labels.yaml': 'inline:\n  要検討: { list: true }\n',
       'messages.yaml': Object.keys(DEFAULT_MESSAGES).map((k) => `${k}: "<<${k}>>"`).join('\n'),
     });
@@ -1689,7 +1690,7 @@ ${['home.intro', 'home.articles.heading', 'home.guide.heading', 'article.infobox
     assert.deepEqual(headings('db'), ['名称', '分類', '地域'], 'hidden columns of /db/');
     assert.equal(page('db').match(/<tr data-search[\s\S]*?<\/tr>/)[0].match(/<td/g).length, 3, 'cells follow the columns');
     assert.ok(page('db').includes('分類：すべて') && page('db').includes('1件中 1件'));
-    assert.deepEqual(headings('media'), ['プレビュー', 'タイトル・説明', '作者・ライセンス・出典', '使用しているページ'], 'hidden columns of /media/');
+    assert.deepEqual(headings('media'), ['プレビュー', 'タイトル・説明', '作者・投稿者・ライセンス・出典', '使用しているページ'], 'hidden columns of /media/');
     assert.ok(page('media').includes('画像は1枚') && page('media').includes('b.svg') && !page('media').includes('data/media/'));
     assert.ok(page('categories').includes('（所属 1件）') && !/data\/categories\.md|<code>c<\/code>/.test(page('categories')));
     assert.ok(!/カテゴリID|下位カテゴリ/.test(page('categories/c')));
@@ -2107,6 +2108,66 @@ test('23. Help pages stay out of lists, search and files for LLMs, and links to 
   } finally {
     cleanupDir(dir);
     cleanupDir(world);
+  }
+});
+
+test('24. People of an image: the uploader (written, or the folder of a registered person) is separate from the author', () => {
+  const dir = createIsolatedCopy();
+  const world = writeWorld({ a: { meta: 'name: A', body: '![x](/media/甲/a.svg)' } }, {
+    'authors.yaml': 'authors: [{ id: kou, display_name: 甲さん, match_names: [甲] }]\n',
+    'media.yaml': 'media:\n  - { file: 甲/b.svg, uploader: 乙 }\n  - { file: 旗/d.svg, author: 丙 }\n  - { file: 甲/旗/e.svg, author: 丁 }\n',
+  });
+  try {
+    for (const rel of ['甲/a.svg', '甲/旗/e.svg', '甲/b.svg', '旗/c.svg', '旗/d.svg', '甲.svg']) {
+      fs.mkdirSync(path.dirname(path.join(world, 'media', rel)), { recursive: true });
+      fs.writeFileSync(path.join(world, 'media', rel), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+    }
+    const { db } = compileWorld(dir, world);
+    assert.deepEqual(Object.fromEntries(db.media.map((m) => [m.file_rel, [m.uploader_label, m.author_label]])), {
+      '甲/a.svg': ['甲さん', ''], '甲/旗/e.svg': ['甲さん', '丁'], '甲/b.svg': ['乙', ''], '旗/c.svg': ['', ''], '旗/d.svg': ['', '丙'], '甲.svg': ['', ''],
+    });
+  } finally {
+    cleanupDir(dir);
+    cleanupDir(world);
+  }
+});
+
+test('25. Footer pages: red until written, red links lead to the writing guide, and data/navigation.yaml changes both', () => {
+  const dir = createIsolatedCopy();
+  const worlds = [];
+  const footer = (entities, files) => {
+    const world = writeWorld(entities, files);
+    worlds.push(world);
+    const { db, warnings } = compileWorld(dir, world);
+    return { pages: db.footer_pages.map((p) => [p.title, p.label, p.id, p.href?.replace(db.base_prefix, '') ?? null]), warnings, sidebar: db.navigation.length };
+  };
+  const site = 'Worldbuilding Wiki Kit';
+  const namespaces = 'namespaces: [{ id: help, name: ヘルプ, content: false }, { id: project, content: false }]\n';
+  const copyright = { meta: 'name: 著作権\nnamespace: project', body: '本文' };
+  const guide = { meta: 'name: 記事の書き方\nnamespace: help', body: '本文' };
+  try {
+    assert.deepEqual(footer({ copyright, guide }, { 'namespaces.yaml': namespaces }), {
+      pages: [
+        [`${site}:著作権`, '著作権', 'copyright', '/wiki/copyright'],
+        [`${site}:${site}について`, `${site}について`, null, '/wiki/guide'],
+        [`${site}:免責事項`, '免責事項', null, '/wiki/guide'],
+      ],
+      warnings: '',
+      sidebar: 3,
+    });
+    assert.deepEqual(footer({ copyright }, { 'namespaces.yaml': namespaces }).pages.map((p) => p[3]), ['/wiki/copyright', null, null], 'no guide, no link');
+    assert.deepEqual(footer({ guide: { meta: 'name: A', body: '本文' } }, {}).pages, [], 'nothing without the namespace');
+
+    const custom = footer({ copyright, guide: { ...guide, meta: 'name: 手順\nnamespace: help' } }, {
+      'namespaces.yaml': namespaces,
+      'navigation.yaml': 'footer: { pages: ["project:規約", "無い:X"], red_link: "help:手順" }\n',
+    });
+    assert.deepEqual([custom.pages, custom.sidebar], [[[`${site}:規約`, '規約', null, '/wiki/guide']], 3]);
+    assert.match(custom.warnings, /^\[WARN\] data\/navigation\.yaml footer\.pages: "無い:X" [^\n]*$/);
+    assert.deepEqual(footer({ copyright }, { 'namespaces.yaml': namespaces, 'navigation.yaml': 'footer: { pages: [] }\n' }).pages, []);
+  } finally {
+    cleanupDir(dir);
+    worlds.forEach(cleanupDir);
   }
 });
 

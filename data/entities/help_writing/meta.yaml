@@ -1,0 +1,6 @@
+id: help_writing
+namespace: help
+name: 記事の書き方
+type: 使い方
+edit_history:
+  - { date: "2026-12-29", editor: hogehoge, summary: "記事の書き方のページを作成" }

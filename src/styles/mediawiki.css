@@ -970,6 +970,15 @@ sup.needs-review {
   margin: 0.25rem 0;
 }
 
+.mw-footer-pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0.4rem 0;
+  padding: 0;
+  list-style: none;
+}
+
 .mw-clearfix {
   clear: both;
 }

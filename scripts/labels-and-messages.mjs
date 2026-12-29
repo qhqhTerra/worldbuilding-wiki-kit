@@ -42,7 +42,7 @@ export const DEFAULT_MESSAGES = {
   // Switch between the list and the search of the page text (database.fullTextSearch)
   'database.mode.list': plain('名前や別名から探す'),
   'database.mode.text': plain('本文から探す'),
-  'database.text_unavailable': plain('本文の検索は、サイトを作ったあとの画面で使えます。'),
+  'database.text_unavailable': plain('※本文の検索は、サイトを作ったあとの画面で使えます。'),
   'database.count': plain('表示中: {shown} / {total}件'),
   'database.aliases_label': plain('別名'),
   'database.activity_label': plain('稼働'),
@@ -69,7 +69,7 @@ export const DEFAULT_MESSAGES = {
   'media.columns.preview': plain('プレビュー'),
   'media.columns.file': plain('ファイル / パス'),
   'media.columns.title': plain('タイトル・説明'),
-  'media.columns.credit': plain('作者・ライセンス・出典'),
+  'media.columns.credit': plain('作者・投稿者・ライセンス・出典'),
   'media.columns.history': plain('履歴'),
   'media.unused': plain('未使用'),
   'media.empty': plain('画像はまだありません。'),
@@ -78,6 +78,7 @@ export const DEFAULT_MESSAGES = {
   'image.page_label': plain('画像'),
   'image.original_label': plain('元の大きさで開く'),
   'image.author_label': plain('作者'),
+  'image.uploader_label': plain('投稿者'),
   'image.license_label': plain('ライセンス'),
   'image.source_label': plain('出典'),
   'image.used_in_label': plain('使用しているページ'),
@@ -103,6 +104,7 @@ export const DEFAULT_MESSAGES = {
   'home.search_button': plain('検索'),
   'home.guide.heading': plain('{author}・編集者・AI向け案内'),
   'footer.notice': plain('任意でAI要約を設置している場合、それは案内補助（非正本）であり、人間の創作本文とは分離されています。'),
+  'footer.missing_page_title': plain('{name} (存在しないページ)'),
   // Article page
   'article.last_edit_label': plain('最終主要編集日'),
   'article.primary_author_label': plain('主担当'),

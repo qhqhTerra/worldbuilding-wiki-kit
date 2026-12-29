@@ -1,0 +1,10 @@
+---
+import db from '../generated/db.json';
+import { text } from '../lib/messages.mjs';
+
+/** The uploader or the author of an image, with a link to their page if they have one. */
+const { media, role } = Astro.props;
+const label = media[`${role}_label`];
+const href = media[`${role}_has_profile`] ? `${db.base_prefix || ''}/authors/${media[`${role}_id`]}` : null;
+---
+{href ? <a href={href}>{label}</a> : label ? <span>{label}</span> : <span style="color:var(--mw-muted);">{text('image.empty_value')}</span>}

@@ -2,3 +2,4 @@
 # 一覧、検索、件数、AI向けの出力には入らず、メインページの上のほうにリンクが出ます。
 namespaces:
   - { id: help, name: ヘルプ, content: false }
+  - { id: project, content: false } # 名前はサイト名になる。著作権などの案内ページ。リンクは各ページのいちばん下に出る

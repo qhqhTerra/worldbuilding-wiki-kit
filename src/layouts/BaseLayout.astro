@@ -1,7 +1,7 @@
 ---
 import '../styles/mediawiki.css';
 import db from '../generated/db.json';
-import { isShown, text } from '../lib/messages.mjs';
+import { isShown, text, textWith } from '../lib/messages.mjs';
 
 interface Props {
   title?: string;
@@ -137,6 +137,14 @@ const licenseParts = license?.text ? license.text.split('{license}') : [];
                 <>{idx > 0 && (license.url ? <a href={license.url} rel="license noopener noreferrer">{license.name}</a> : license.name)}{part}</>
               ))}
             </p>
+          )}
+          {db.footer_pages.length > 0 && (
+            <ul class="mw-footer-pages" data-slot="footer-pages">
+              {db.footer_pages.map(({ id, title, label, href }) => {
+                const attributes = id ? { title } : { title: textWith('footer.missing_page_title', { name: title }), class: 'stub-link' };
+                return <li>{href ? <a href={href} {...attributes}>{label}</a> : <span {...attributes}>{label}</span>}</li>;
+              })}
+            </ul>
           )}
           {isShown('footer.notice') && text('footer.notice') && <p>{text('footer.notice')}</p>}
           <p>

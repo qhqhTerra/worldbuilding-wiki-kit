@@ -46,6 +46,7 @@ audience: [human_editors, site_admins, external_llms]
 | 記事がないときの赤リンクに添える印（［DB］等） | （本文内 `.mw-ns-marks`） | `data/namespaces.yaml` | `namespaces[].mark`, `name`, `fallback`（未配置時は印なし。[SCHEMA.md](SCHEMA.md) の「7. その他のマスタファイルと表示設定」） |
 | `/llms.txt` の優先参照順位・用語注記 | — | `data/messages.yaml` | `llms.priority_note`, `llms.canonical_note`, `llms.articles.heading`, `llms.database.heading` |
 | ページの一番下のライセンス表記 | `license` | `data/licenses.yaml` ＋ 各 `meta.yaml` | `default`, `licenses.<自由な名前>`（`text`, `name`, `url`）。ページごとに変えるときは `meta.yaml` の `license`（[SCHEMA.md](SCHEMA.md) の「7. その他のマスタファイルと表示設定」） |
+| いちばん下の案内ページ（著作権など）と、赤リンクの行き先 | `footer-pages` | `data/navigation.yaml` ＋ `data/namespaces.yaml` | `footer.pages`, `footer.red_link`（[SCHEMA.md](SCHEMA.md) の「7. その他のマスタファイルと表示設定」）。赤リンクにマウスを乗せたときの文は `data/messages.yaml` の `footer.missing_page_title` |
 | フッターの補足文・サイト名 | `footer` | `data/messages.yaml` ＋ `site.config.mjs` | `footer.notice`（`tone: hidden` で非表示）, `siteName` |
 
 ---

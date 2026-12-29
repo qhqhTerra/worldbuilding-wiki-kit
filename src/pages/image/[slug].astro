@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import db from '../../generated/db.json';
+import MediaPerson from '../../components/MediaPerson.astro';
 import { text } from '../../lib/messages.mjs';
 
 export function getStaticPaths() {
@@ -28,13 +29,15 @@ const historyUrl = config.repositoryUrl
 
   <table class="wikitable">
     <tbody>
+      {image.author_label && (
+        <tr>
+          <th scope="row">{text('image.author_label')}</th>
+          <td><MediaPerson media={image} role="author" /></td>
+        </tr>
+      )}
       <tr>
-        <th scope="row">{text('image.author_label')}</th>
-        <td>
-          {image.author_has_profile && image.author_id
-            ? <a href={`${base}/authors/${image.author_id}`}>{image.author_label}</a>
-            : image.author_label || empty}
-        </td>
+        <th scope="row">{text('image.uploader_label')}</th>
+        <td><MediaPerson media={image} role="uploader" /></td>
       </tr>
       <tr>
         <th scope="row">{text('image.source_label')}</th>

@@ -208,7 +208,8 @@ export function collectAndCopyMedia({ dataDir, entitiesDir, publicDir, generated
       public_url: `${basePrefix}/${encodePathSegments(publicRel)}`,
       ext,
       title: '',
-      author: '',
+      uploader: '', // who put it here
+      author: '', // who made it; only when written
       license: '',
       source: '', // URL
       source_text: '', // plain text, when the source is not a URL
