@@ -48,7 +48,14 @@ edit_history:
 
 ## Markdownではない原稿
 
-このキットは、原稿の形式ごとの変換には対応していません。このキットの仕様をもとに、自分の使っているAIに整えてもらいます。
+次の2つには、取り込む手順があります。
+
+| 原稿 | 手順 |
+| :--- | :--- |
+| ほかのWikiの記事 | MediaWikiから書き出したXMLは、`scripts/import-mw-xml.mjs` で取り込む（[使い方](https://github.com/qhqhTerra/worldbuilding-wiki-kit#readme)）。取り込んだ本文も、手で写した記事も、[整え方の手引き](https://github.com/qhqhTerra/worldbuilding-wiki-kit/blob/main/guides/mediawiki_to_data.md)をAIに渡して整える。引用元と元の編集者の記録は消さない |
+| Discordで決まったこと | [整理の手引き](https://github.com/qhqhTerra/worldbuilding-wiki-kit/blob/main/guides/discord_to_addenda.md)をAIに渡して、記事の下に出る「追加情報・設定履歴」にする |
+
+Wordなど、ほかの形式を変換する道具は入っていません。このキットの仕様をもとに、自分の使っているAIに整えてもらいます。
 
 1. 原稿と一緒に、[データの仕様](https://github.com/qhqhTerra/worldbuilding-wiki-kit/blob/main/guides/SCHEMA.md)と[AI向けの決まり](https://github.com/qhqhTerra/worldbuilding-wiki-kit/blob/main/guides/CONTRIBUTING_FOR_LLM.md)をAIに渡す。
 2. 仕様に合わせて `meta.yaml` と `body.md` を作るように頼む。原稿にないことは書き足さないように伝える。
