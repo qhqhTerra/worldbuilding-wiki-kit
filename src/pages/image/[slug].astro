@@ -22,8 +22,8 @@ const historyUrl = config.repositoryUrl
   <h1>{title}</h1>
   <p class="mw-site-sub">{config.siteName} より ｜ {text('image.page_label')}</p>
 
-  <a href={image.public_url}><img class="mw-image-full" src={image.public_url} alt={image.description || title} /></a>
-  <p><a href={image.public_url}>{text('image.original_label')}</a></p>
+  <a href={image.public_url} data-astro-prefetch="false"><img class="mw-image-full" src={image.public_url} alt={image.description || title} /></a>
+  <p><a href={image.public_url} data-astro-prefetch="false">{text('image.original_label')}</a></p>
   {image.description && <p>{image.description}</p>}
 
   <table class="wikitable">

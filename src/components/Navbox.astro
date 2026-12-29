@@ -1,0 +1,17 @@
+---
+/** One box of data/navboxes.yaml. */
+const { box } = Astro.props;
+---
+<details class="mw-navbox" open>
+  <summary>{box.title}</summary>
+  <table>
+    <tbody>
+      {box.groups.map((g) => (
+        <tr>
+          {g.label && <th scope="row">{g.label}</th>}
+          <td colspan={g.label ? undefined : 2} set:html={g.html} />
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</details>

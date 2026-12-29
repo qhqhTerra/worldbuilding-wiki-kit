@@ -19,6 +19,7 @@ canonical_html_policy: scripts/html-sanitizer.mjs
 | :--- | :-: | :--- | :--- |
 | `id` | ○ | string | URL `/wiki/<id>` および内部参照キー（全体で一意） |
 | `name` | ○ | string | 表示タイトル（自動リンクの主見出し語） |
+| `former_ids` | — | string[] | 任意：前に使っていた `id`。`id` を変えたときに書くと、古い URL（`/wiki/<前のid>`）を開いた人を今のページへ送ります。`[[前のid]]` も今のページへつながります。転送のとき、URL の `#見出し` は引き継がれません |
 | `sort_key` | — | string | 任意：並べ替えに使う読み（MediaWiki の `{{DEFAULTSORT:...}}` に当たる）。画面には出ません。書き方は下の「並べ替えの読み」 |
 | `type` | — | string | 種別（例：`country`, `continent`, `landform`, `sea`, `person`, `event`, `organization` 等、自由） |
 | `namespace` | — | string | 任意：`data/namespaces.yaml` に定義した名前空間の `id`。ページ名の頭に「名前空間名:」が付き、同名の記事とは別のページになります。`name` と `aliases` には頭の語を書きません。名前や別名だけの `[[...]]` や自動リンクの行き先にはなりません（詳細は「7. その他のマスタファイルと表示設定」） |
@@ -159,8 +160,10 @@ ai_direct_edit: forbidden
   - 全画像は `/media/` 一覧ページ（`pages.media` で切替可）および `public/media-report.md` へ自動集計され、作者リンク・使用記事逆引き・GitHub ファイル履歴リンクが付与されます。
 - **画像ごとのページ（`/image/...`）**：`site.config.mjs` の `pages.images` を `true` にすると作られ、本文と Infobox の画像をクリックして開けるようになります（既定 `false`）。
   - 大きな画像、作者、出典、ライセンス、使用しているページを自動で表示します。本文を書く場所はありません。
+  - ここから元の画像を開けます。
   - 作者が自分でリンクを付けた画像（`[![代替](./a.png)](https://...)`）は、そのリンクのままになります。
   - ※ 個別に長文解説・カテゴリ・編集履歴を持たせたい大作地図や国旗などは、専用の `File:` 名前空間を作らず、通常のエンティティ（`data/entities/<id>/`）として自由に記事化してください。記事の先頭に `<figure class="mw-thumb mw-thumb-wide"><img src="/media/map.png" alt="視覚説明"><figcaption>キャプション</figcaption></figure>` と書くと、横幅いっぱいに表示されます。
+- **縮小版**：本文、Infobox、`/media/` には、Astro が自動で作る縮小版（PNG、JPEG、WebP、AVIF）が画面の幅に合わせて出ます。画像ごとのページと「元の大きさで開く」では、置いたままの元の画像が出ます。SVG、GIF、拡張子が大文字の画像は、どこでも元のまま出ます。
 - **差し替えと、別の版**：同じ画像の描き直しは、同じファイル名で上書きします。使っている全ページが新しくなり、前の版は GitHub の変更履歴で見られます。作中の別の時代の地図や国旗は、別のファイル名にします（例：`flag_1900.png`）。上書きすると、過去を扱う記事の画像まで変わってしまいます。
 
 ### 4.2 Wikimedia Commons の雰囲気画像（案A-2・運用規範）
@@ -312,6 +315,19 @@ types:
   - `mark`: 赤リンクに添える印（省略時は `name`）
   - `fallback`: `true` にすると、`[[対象]]` の記事がないとき、赤リンクの横に同じ名前（または別名）のページへのリンクを印で添えます。複数の名前空間で見つかれば、上に書いた順にすべて並べます。同じページへの印は、1つの記事の中で最初の1回だけ付きます。`data/stubs.yaml` に登録した語にも付きます
   - 記事ができれば、`[[対象]]` は自動的に記事への普通のリンクになります
+- **`data/navboxes.yaml`（任意）**: 関連するページへのリンクをまとめた枠です（MediaWiki の Navbox に当たるもの）。
+  ```yaml
+  navboxes:
+    - title: アルファ大陸
+      groups:
+        - label: 国家
+          links: "[[アルファニア共和国]] ・ [[ベータランド王国|ベータランド]]"
+        - label: 地形
+          links: "[[アルファ山脈]] ・ [[アルファ平原]]"
+  ```
+  - `links` に書いた `[[リンク]]` の先のページすべてで、ページの下に自動で出ます。ページの側には何も書きません
+  - `links` の書き方は本文と同じです。まだないページは赤リンクになります。`label` は省略できます
+  - 枠の中のリンクは「この項目に言及しているページ」には数えません
 - **`data/licenses.yaml`（任意）**: 創作内容のライセンスを書く場所です。各ページの一番下に表示されます。キットに決まった種類はなく、名前も数も自由です。未配置時は何も表示しません。
   ```yaml
   default: 未定
@@ -345,7 +361,8 @@ types:
   - `pages`: `{ database, categories, stubs, media, images, labels, openIssues, recent, rss }` の生成オン／オフ切替（`images` と `openIssues` は既定 `false`、`labels` は既定 `true`）
   - `homepage`: `{ showStatistics, statistics, showSearch, groupBy }`（トップページの統計表示・検索欄・一覧を分ける項目。`groupBy` は `region` / `type` / `era`、空なら分けない）
   - `sortLocale`: ページ名の並べ順に使う言語（既定 `'ja'`）
-  - `database`: `{ defaultSort, filters }`（`/db/` の初期ソート・フィルタ構成。ラベル絞り込みは `page_label`、`canon_level` もエイリアスとして利用可）
+  - `database`: `{ defaultSort, filters, fullTextSearch }`（`/db/` の初期ソート・フィルタ構成。ラベル絞り込みは `page_label`、`canon_level` もエイリアスとして利用可。`fullTextSearch: true` で、名前などの一覧と、本文の検索を切り替えられます。既定 `false`）
+    - 本文の検索には [Pagefind](https://pagefind.app/) を使います。索引はサイトを作るたびに自動で作られるので、`npm run dev` の画面では使えません。長い語は分けて探すので、そのとおりの語だけを探すときは `"社会主義"` のように引用符で囲みます
   - `article`: `{ backlinkMode, showEmptyFields, showEmptySections, showDataLinks }`（逆リンク表示方式・Infobox 空欄表示・中身のない「追加情報」「言及しているページ」の節の表示・ページ下部の JSON と llms.txt へのリンクの表示）
   - `recentChanges`: `{ defaultLimit, maxItems }`（`/recent/` の初期表示件数・最大収録件数）
   - `media`: `{ allowWikimediaCommons }`（Wikimedia Commons `commons:` 展開の許可・既定 `false`）

@@ -37,6 +37,7 @@ const headerNotice = config.noindexTestMode
 const showHeaderNotice = Boolean(headerNotice && headerNotice.tone !== 'hidden' && headerNotice.text);
 const stubNsLabel = messages['namespace.stub'].text;
 const openIssuesNavLabel = messages['open_issues.nav_label'].text;
+const isFile = (href) => /\.\w+$/.test(href); // entities.json and the like are too large to load in advance
 const licenseParts = license?.text ? license.text.split('{license}') : [];
 ---
 <!doctype html>
@@ -76,6 +77,7 @@ const licenseParts = license?.text ? license.text.split('{license}') : [];
                   <li>
                     <a
                       href={item.href}
+                      data-astro-prefetch={isFile(item.href) ? 'false' : undefined}
                       rel={item.external ? 'noopener noreferrer' : undefined}
                     >
                       {item.label}

@@ -38,6 +38,8 @@ audience: [human_editors, site_admins, external_llms]
 | 記事下部の保管メモ枠（`ideas` / `deprecated_notes`）の見出し | `article-non-canon-notes` | `data/messages.yaml` | `article.non_canon_notes.heading`, `article.non_canon_notes.ideas_summary`, `article.non_canon_notes.deprecated_summary` |
 | 文中ラベル集計一覧（`/open-issues/`）の見出し・注記・ナビ名 | `open-issues-header`, `open-issues-notice` | `data/messages.yaml` ＋ `site.config.mjs` | `open_issues.title`, `open_issues.subtitle`, `open_issues.notice`, `open_issues.nav_label`（公開切替は `site.config.mjs` の `pages.openIssues`） |
 | ラベル定義・トーン見本一覧（`/labels/`） | — | `site.config.mjs` ＋ `data/labels.yaml` | 公開切替は `site.config.mjs` の `pages.labels`（既定 `true`） |
+| 本文の検索と、名前などの一覧の切り替え | — | `site.config.mjs` ＋ `data/messages.yaml` | `database.fullTextSearch`、`database.mode.list`, `database.mode.text`, `database.text_unavailable` |
+| ページの下の、関連するページをまとめた枠 | （`.mw-navbox`） | `data/navboxes.yaml` | `navboxes[].title`, `groups[].label`, `groups[].links`（[SCHEMA.md](SCHEMA.md) の「7. その他のマスタファイルと表示設定」） |
 | `/db/` のフィルタ・ソート構成 | — | `site.config.mjs` | `database.defaultSort`, `database.filters`（`body_kind`, `type`, `region`, `era`, `activity_status`, `page_label` / `canon_level`） |
 | 名前空間の呼称（執筆者・カテゴリ・未作成語） | — | `data/messages.yaml` または `site.config.mjs` | `namespace.author`, `namespace.category`, `namespace.stub`（未記載時は `site.config.mjs` の `labels.authorNamespace`, `labels.categoryNamespace`, `labels.stubNamespace`） |
 | 記事がないときの赤リンクに添える印（［DB］等） | （本文内 `.mw-ns-marks`） | `data/namespaces.yaml` | `namespaces[].mark`, `name`, `fallback`（未配置時は印なし。[SCHEMA.md](SCHEMA.md) の「7. その他のマスタファイルと表示設定」） |

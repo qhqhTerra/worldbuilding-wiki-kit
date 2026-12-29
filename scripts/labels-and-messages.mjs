@@ -39,6 +39,10 @@ export const DEFAULT_MESSAGES = {
   'database.sort.name': plain('名称順'),
   'database.sort.type': plain('種別順'),
   'database.reset_button': plain('条件をリセット'),
+  // Switch between the list and the search of the page text (database.fullTextSearch)
+  'database.mode.list': plain('名前や別名から探す'),
+  'database.mode.text': plain('本文から探す'),
+  'database.text_unavailable': plain('本文の検索は、サイトを作ったあとの画面で使えます。'),
   'database.count': plain('表示中: {shown} / {total}件'),
   'database.aliases_label': plain('別名'),
   'database.activity_label': plain('稼働'),
@@ -68,6 +72,7 @@ export const DEFAULT_MESSAGES = {
   'media.columns.credit': plain('作者・ライセンス・出典'),
   'media.columns.history': plain('履歴'),
   'media.unused': plain('未使用'),
+  'media.empty': plain('画像はまだありません。'),
   'media.history_link': plain('GitHub 履歴'),
   // image.* is shared by /media/ and the pages of single images
   'image.page_label': plain('画像'),

@@ -1,6 +1,8 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import db from '../../generated/db.json';
+import Navbox from '../../components/Navbox.astro';
+import { resized, withResizedImages } from '../../lib/images.js';
 import { bodyKindLabel, isShown, text } from '../../lib/messages.mjs';
 
 export function getStaticPaths() {
@@ -44,7 +46,12 @@ const extraInfobox = entity.extra_infobox && typeof entity.extra_infobox === 'ob
 
 const mediaMap = new Map((db.media || []).map((m) => [m.id, m]));
 const usedMediaItems = (entity.used_media_ids || []).map((mid) => mediaMap.get(mid)).filter(Boolean);
-const infoboxImages = Array.isArray(entity.infobox_images_resolved) ? entity.infobox_images_resolved : [];
+const infoboxImages = await Promise.all(
+  (entity.infobox_images_resolved || []).map(async (img) =>
+    img.kind === 'local' ? { ...img, attributes: { src: img.url, ...(await resized(mediaMap.get(img.media_id), 280)) } } : img
+  )
+);
+const bodyHtml = await withResizedImages(entity.body_html, usedMediaItems, 1280);
 const pageMarks = Array.isArray(entity.resolved_marks) ? entity.resolved_marks : [];
 const pageLabels = (Array.isArray(entity.resolved_labels) ? entity.resolved_labels : []).filter(
   (l) => l.tone !== 'hidden'
@@ -118,7 +125,7 @@ const repoHistoryUrl = config.repositoryUrl
   )}
 
   <div class="mw-heading-row">
-    <h1>
+    <h1 data-pagefind-body>
       {entity.code && <span style="font-family:sans-serif; font-size:0.65em; color:var(--mw-muted); margin-right:0.35rem;">[{entity.code}]</span>}
       {entity.name}
     </h1>
@@ -177,7 +184,7 @@ const repoHistoryUrl = config.repositoryUrl
   </p>
 
   {/* Right-aligned MediaWiki Infobox (configured via data/infobox.yaml) */}
-  <table class="infobox" aria-label="基本データ" data-slot="article-infobox">
+  <table class="infobox" aria-label="基本データ" data-slot="article-infobox" data-pagefind-body>
     <thead>
       <tr>
         <th colspan="2" class="infobox-title">{entity.name}</th>
@@ -207,10 +214,10 @@ const repoHistoryUrl = config.repositoryUrl
               <>
                 {img.page_url || (config.pages.media && img.media_id) ? (
                   <a href={img.page_url || `${base}/media/#${img.media_id}`}>
-                    <img src={img.url} alt={img.alt || ''} loading="lazy" />
+                    <img {...img.attributes} alt={img.alt || ''} loading="lazy" />
                   </a>
                 ) : (
-                  <img src={img.url} alt={img.alt || ''} loading="lazy" />
+                  <img {...img.attributes} alt={img.alt || ''} loading="lazy" />
                 )}
                 {img.caption && <div class="mw-infobox-media-caption">{img.caption}</div>}
                 {(img.author_label || img.license) && (
@@ -287,7 +294,7 @@ const repoHistoryUrl = config.repositoryUrl
 
   {/* Layer 2: Human Canonical Body */}
   {entity.has_article ? (
-    <article data-layer="human-body" data-body-kind={entity.body_kind} data-canonical="true" set:html={entity.body_html} />
+    <article data-layer="human-body" data-body-kind={entity.body_kind} data-canonical="true" data-pagefind-body set:html={bodyHtml} />
   ) : (
     noneBanner && noneBanner.tone !== 'hidden' && noneBanner.text && (
       <div class={`ambox mw-tone-${noneBanner.tone || 'warning'}`} data-layer="human-body" data-canonical="true" data-slot="article-banner-none">
@@ -312,7 +319,7 @@ const repoHistoryUrl = config.repositoryUrl
 
   {/* Footnotes (MediaWiki References style) */}
   {entity.footnotes?.length > 0 && (
-    <section class="mw-clearfix mw-footnotes" id="references">
+    <section class="mw-clearfix mw-footnotes" id="references" data-pagefind-body>
       <h2>{text('article.footnotes.heading')}</h2>
       {entity.provenance?.source_platform && (
         <p style="margin:0.25rem 0 0.5rem; font-size:0.84rem;">
@@ -365,7 +372,7 @@ const repoHistoryUrl = config.repositoryUrl
   )}
 
   {/* Layer 3: Dated & Attributed Addenda */}
-  {(showEmptySections || entity.addenda?.length > 0) && <section class="mw-clearfix" data-layer="addenda" data-canonical="true">
+  {(showEmptySections || entity.addenda?.length > 0) && <section class="mw-clearfix" data-layer="addenda" data-canonical="true" data-pagefind-body>
     <h2>{text('article.addenda.heading')}</h2>
     {entity.addenda?.length > 0 ? (
       <ul>
@@ -473,6 +480,8 @@ const repoHistoryUrl = config.repositoryUrl
       </>
     )}
   </section>}
+
+  {entity.navboxes.map((box) => <Navbox box={box} />)}
 
   {/* MediaWiki-style Category bar at page bottom */}
   <div class="catlinks" aria-label="カテゴリ">
@@ -675,9 +684,9 @@ const repoHistoryUrl = config.repositoryUrl
     )}
 
     {config.article.showDataLinks && <p style="margin:0.35rem 0 0;">
-      このページの構造化JSON: <a href={`${base}/api/wiki/${entity.id}.json`}>{base}/api/wiki/{entity.id}.json</a>
-      ｜ 全体JSON: <a href={`${base}/entities.json`}>{base}/entities.json</a>
-      ｜ AI索引: <a href={`${base}/llms.txt`}>{base}/llms.txt</a>
+      このページの構造化JSON: <a data-astro-prefetch="false" href={`${base}/api/wiki/${entity.id}.json`}>{base}/api/wiki/{entity.id}.json</a>
+      ｜ 全体JSON: <a data-astro-prefetch="false" href={`${base}/entities.json`}>{base}/entities.json</a>
+      ｜ AI索引: <a data-astro-prefetch="false" href={`${base}/llms.txt`}>{base}/llms.txt</a>
     </p>}
   </div>
 </BaseLayout>

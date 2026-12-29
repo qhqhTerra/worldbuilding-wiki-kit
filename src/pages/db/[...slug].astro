@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import db from '../../generated/db.json';
+import SearchMode from '../../components/SearchMode.astro';
 import { bodyKindLabel, isShown, text, textWith } from '../../lib/messages.mjs';
 import { orderValues } from '../../lib/sort.mjs';
 
@@ -65,6 +66,9 @@ function formatHighlights(e) {
   <h1>{text('database.title')}</h1>
   <p class="mw-site-sub">{text('database.subtitle')}</p>
 
+  {config.database.fullTextSearch && <SearchMode />}
+
+  <div id="db-list">
   <div class="db-controls" id="db-controls" data-default-sort={defaultSort} data-type-order={JSON.stringify(types)}>
     <input id="q" type="search" placeholder={text('database.search_placeholder')} style="min-width:260px;" />
 
@@ -218,6 +222,11 @@ function formatHighlights(e) {
       })}
     </tbody>
   </table>
+  </div>
+
+  {config.database.fullTextSearch && (
+    <div id="db-text" hidden data-base={`${base}/`} data-unavailable={text('database.text_unavailable')} />
+  )}
 
   <script>
     const controls = document.getElementById('db-controls');
@@ -360,5 +369,54 @@ function formatHighlights(e) {
 
     restoreFromUrl();
     updateTable(false);
+  </script>
+
+  <script>
+    // Search of the page text. Pagefind brings its own input, results and wording; it is loaded on first use
+    const list = document.getElementById('db-list');
+    const panel = document.getElementById('db-text');
+    const listInput = document.getElementById('q');
+    let ui = null;
+
+    async function loadPagefind() {
+      const folder = `${panel.dataset.base}pagefind/`;
+      const append = (tag, attributes) =>
+        new Promise((resolve, reject) => {
+          document.head.append(Object.assign(document.createElement(tag), attributes, { onload: resolve, onerror: reject }));
+        });
+      await append('link', { rel: 'stylesheet', href: `${folder}pagefind-ui.css` });
+      await append('script', { src: `${folder}pagefind-ui.js` });
+      return new window.PagefindUI({ element: panel, bundlePath: folder, baseUrl: panel.dataset.base, showSubResults: true, showImages: false, excerptLength: 80 });
+    }
+
+    async function show(mode) {
+      const inText = mode === 'text';
+      const textInput = panel.querySelector('input');
+      if (!inText && textInput) {
+        listInput.value = textInput.value;
+        listInput.dispatchEvent(new Event('input'));
+      }
+      const url = new URL(window.location.href);
+      if (inText) url.searchParams.set('in', 'text');
+      else url.searchParams.delete('in');
+      window.history.replaceState(null, '', url);
+      list.hidden = inText;
+      panel.hidden = !inText;
+      if (!inText) return;
+      try {
+        ui ??= await loadPagefind();
+        if (listInput.value) ui.triggerSearch(listInput.value);
+      } catch {
+        panel.textContent = panel.dataset.unavailable; // the index exists only in a built site
+      }
+    }
+
+    if (panel) {
+      const choices = Array.from(document.querySelectorAll('input[name="in"]'));
+      for (const c of choices) c.addEventListener('change', () => show(c.value));
+      const inText = new URLSearchParams(window.location.search).get('in') === 'text';
+      for (const c of choices) c.checked = c.value === (inText ? 'text' : 'list');
+      if (inText) show('text');
+    }
   </script>
 </BaseLayout>

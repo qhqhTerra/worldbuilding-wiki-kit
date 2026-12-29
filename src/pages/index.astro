@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import EntityGroups from '../components/EntityGroups.astro';
+import SearchMode from '../components/SearchMode.astro';
 import db from '../generated/db.json';
 import { bodyKindLabel, isShown, text } from '../lib/messages.mjs';
 
@@ -70,6 +71,7 @@ function formatLabelText(e) {
     <form class="mp-search" role="search" method="get" action={`${base}/db/`} data-slot="homepage-search">
       <input type="search" name="q" aria-label={text('database.search_placeholder')} placeholder={text('database.search_placeholder')} />
       <button type="submit" class="rc-btn">{text('home.search_button')}</button>
+      {config.database.fullTextSearch && <SearchMode />}
     </form>
   )}
 
@@ -173,10 +175,10 @@ function formatLabelText(e) {
           </p>
         )}
         <ul>
-          <li><a href={`${base}/llms.txt`}>llms.txt（サイト構造・全記事URL索引）</a></li>
-          <li><a href={`${base}/entities.json`}>entities.json（構造化DB正本JSON）</a></li>
-          <li><a href={`${base}/category-report.md`}>category-report.md（カテゴリ所属一覧）</a></li>
-          <li><a href={`${base}/bundles/all-main.md`}>bundles/all-main.md（LLM向けまとめバンドル）</a></li>
+          <li><a data-astro-prefetch="false" href={`${base}/llms.txt`}>llms.txt（サイト構造・全記事URL索引）</a></li>
+          <li><a data-astro-prefetch="false" href={`${base}/entities.json`}>entities.json（構造化DB正本JSON）</a></li>
+          <li><a data-astro-prefetch="false" href={`${base}/category-report.md`}>category-report.md（カテゴリ所属一覧）</a></li>
+          <li><a data-astro-prefetch="false" href={`${base}/bundles/all-main.md`}>bundles/all-main.md（LLM向けまとめバンドル）</a></li>
           {config.pages.stubs && (
             <li><a href={`${base}/stubs/`}>{stubNsLabel}（赤リンク）と言及元一覧</a></li>
           )}

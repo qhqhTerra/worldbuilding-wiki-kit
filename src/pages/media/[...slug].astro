@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import db from '../../generated/db.json';
+import { resized } from '../../lib/images.js';
 import { isShown, text, textWith } from '../../lib/messages.mjs';
 
 export function getStaticPaths() {
@@ -41,11 +42,11 @@ const showHistory = isShown('media.columns.history');
         </tr>
       </thead>
       <tbody>
-        {mediaList.map((m) => (
+        {mediaList.map(async (m) => (
           <tr id={m.id} class="stub-row">
             <td style="text-align:center;">
-              <a href={m.page_url || m.public_url} rel="noopener noreferrer">
-                <img src={m.public_url} alt={m.title || m.file_rel} class="mw-media-list-thumb" loading="lazy" />
+              <a href={m.page_url || m.public_url} data-astro-prefetch={m.page_url ? undefined : 'false'} rel="noopener noreferrer">
+                <img {...await resized(m, 96)} alt={m.title || m.file_rel} class="mw-media-list-thumb" loading="lazy" />
               </a>
             </td>
             {showFile && (
@@ -107,9 +108,6 @@ const showHistory = isShown('media.columns.history');
       </tbody>
     </table>
   ) : (
-    <div class="ambox">
-      現在、<code>data/media/</code> や <code>data/entities/&lt;id&gt;/</code> に配置された画像ファイルはありません。
-      画像を配置してビルドすると、この一覧および <a href={`${base}/media-report.md`}>media-report.md</a> に自動反映されます。
-    </div>
+    <div class="ambox">{text('media.empty')}</div>
   )}
 </BaseLayout>

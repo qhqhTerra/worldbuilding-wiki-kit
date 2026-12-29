@@ -24,6 +24,9 @@ export const ALLOWED_IMAGE_EXTENSIONS = new Set([
   '.svg',
 ]);
 
+/** Formats that Astro makes smaller copies of. SVG needs none, and a GIF could lose its animation. */
+const RESIZABLE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.avif']);
+
 const FORBIDDEN_SVG_TAGS = new Set([
   'script',
   'foreignobject',
@@ -147,10 +150,10 @@ function walkImagesRecursive(rootDir, currentDir = rootDir, acc = []) {
  * Clean public/media/ and copy all safe image files from data/media/ and data/entities/<folder>/.
  * Returns registries for exact & case-insensitive lookup plus media index items.
  */
-export function collectAndCopyMedia({ dataDir, entitiesDir, publicDir, basePrefix, warnings, imagePages = false }) {
+export function collectAndCopyMedia({ dataDir, entitiesDir, publicDir, generatedDir, basePrefix, warnings, imagePages = false }) {
   const publicMediaDir = path.join(publicDir, 'media');
-  if (fs.existsSync(publicMediaDir)) {
-    fs.rmSync(publicMediaDir, { recursive: true, force: true });
+  for (const dir of [publicMediaDir, path.join(generatedDir, 'media')]) {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
   fs.mkdirSync(publicMediaDir, { recursive: true });
 
@@ -184,6 +187,12 @@ export function collectAndCopyMedia({ dataDir, entitiesDir, publicDir, basePrefi
     }
     fs.mkdirSync(path.dirname(destFull), { recursive: true });
     fs.copyFileSync(srcFull, destFull);
+    if (RESIZABLE_EXTENSIONS.has(ext)) {
+      // public/ is served as it is; Astro resizes only images under src/
+      const assetFull = path.join(generatedDir, ...publicRel.split('/'));
+      fs.mkdirSync(path.dirname(assetFull), { recursive: true });
+      fs.copyFileSync(srcFull, assetFull);
+    }
 
     const id = makeUniqueId(publicRel);
     const pageSlug = id.replace(/^media_media_/, '');

@@ -1,0 +1,8 @@
+---
+/** Choice between the list of pages and the search of the page text. */
+import { text } from '../lib/messages.mjs';
+---
+<span class="mw-search-mode">
+  <label><input type="radio" name="in" value="list" checked /> {text('database.mode.list')}</label>
+  <label><input type="radio" name="in" value="text" /> {text('database.mode.text')}</label>
+</span>

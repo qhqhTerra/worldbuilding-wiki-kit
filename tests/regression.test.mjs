@@ -536,7 +536,7 @@ test('6. Media pipeline: local/shared copy, SVG safety guard, case mismatch warn
     // 1. Create shared media with Japanese + space filename and data/media.yaml credit
     const sharedDir = path.join(dir, 'data/media');
     fs.mkdirSync(sharedDir, { recursive: true });
-    const dummyPng = Buffer.from('89504e470d0a1a0a', 'hex');
+    const dummyPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
     fs.writeFileSync(path.join(sharedDir, '世界 地図.png'), dummyPng);
     fs.writeFileSync(
       path.join(dir, 'data/media.yaml'),
@@ -1644,9 +1644,9 @@ edit_history: [{ date: "2026-01-02", editor: someone, recorded_by: helper, summa
     fs.writeFileSync(path.join(all, 'entities/full/ai_summary.md'), '要約\n', 'utf-8');
     fs.mkdirSync(path.join(all, 'media'));
     fs.writeFileSync(path.join(all, 'media/a.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>', 'utf-8');
-    let html = build(all, "noindexTestMode: true, repositoryUrl: 'https://example.org/r', pages: { openIssues: true, images: true }, homepage: { showSearch: true, groupBy: 'region' }");
+    let html = build(all, "noindexTestMode: true, repositoryUrl: 'https://example.org/r', pages: { openIssues: true, images: true }, homepage: { showSearch: true, groupBy: 'region' }, database: { fullTextSearch: true }");
     const missing = Object.keys(DEFAULT_MESSAGES).filter(
-      (k) => k !== 'header.notice.public' && !html.includes(`&lt;&lt;${k}&gt;&gt;`) && !html.includes(`<<${k}>>`)
+      (k) => !['header.notice.public', 'media.empty'].includes(k) && !html.includes(`&lt;&lt;${k}&gt;&gt;`) && !html.includes(`<<${k}>>`)
     );
     assert.deepEqual(missing, [], 'defined but not shown anywhere');
 
@@ -1997,6 +1997,78 @@ test('21. Section links: [[page#heading]] reaches the heading, and llms.txt poin
   } finally {
     cleanupDir(dir);
     if (world) cleanupDir(world);
+  }
+});
+
+test('22. Old ids, navboxes, smaller images, full-text search, and the empty image list', async () => {
+  const dir = createIsolatedCopy();
+  const world = fs.mkdtempSync(path.join(os.tmpdir(), 'wbk-new-'));
+  try {
+    const put = (rel, content) => {
+      fs.mkdirSync(path.dirname(path.join(world, rel)), { recursive: true });
+      fs.writeFileSync(path.join(world, rel), content);
+    };
+    const { default: sharp } = await import('sharp');
+    const png = (width) => sharp({ create: { width, height: width / 2, channels: 3, background: '#c00' } }).png().toBuffer();
+    put('entities/north/meta.yaml', 'id: north\nname: 北国\nformer_ids: [old-north, south, "a/b"]\ninfobox_images: [{ file: /media/旗.png }]\n');
+    put('entities/north/body.md', '![地図](/media/地図.png)\n\n![小](/media/旗.png)\n\n皇帝直轄の都市がある。\n');
+    put('entities/south/meta.yaml', 'id: south\nname: 南国\nformer_ids: [old-north]\n');
+    put('entities/south/body.md', '[[old-north|昔のidで書いたリンク]]\n');
+    put('entities/east/meta.yaml', 'id: east\nname: 東国\n');
+    put('navboxes.yaml', 'navboxes:\n  - title: 大陸の国\n    groups:\n      - { label: 国家, links: "[[北国]] ・ [[南国|南]] ・ [[西国]]" }\n  - title: 中身がない\n');
+    const config = path.join(dir, 'test.config.mjs');
+    fs.writeFileSync(config, "export const siteConfig = { siteName: 'T', basePath: '/w', noindexTestMode: false, pages: { images: true }, database: { fullTextSearch: true } };\n");
+    const env = { WBK_DATA_DIR: world, WBK_SITE_CONFIG: config };
+    const build = () => {
+      for (const script of [['scripts/compile-db.mjs'], ['node_modules/astro/astro.js', ['build']]]) {
+        const res = runNode(dir, script[0], script[1], env);
+        assert.equal(res.status, 0, res.stderr || res.stdout);
+      }
+    };
+    const read = (rel) => fs.readFileSync(path.join(dir, 'dist', rel), 'utf-8');
+
+    build();
+    assert.ok(read('media/index.html').includes('画像はまだありません。'), 'the image list works without images');
+
+    const big = await png(3000);
+    put('media/地図.png', big);
+    put('media/旗.png', await png(100));
+    build();
+    const db = JSON.parse(fs.readFileSync(path.join(dir, 'src/generated/db.json'), 'utf-8'));
+
+    // Old ids
+    assert.match(read('wiki/old-north/index.html'), /url=\/w\/wiki\/north\/"/);
+    assert.ok(read('wiki/south/index.html').includes('href="/w/wiki/north">昔のidで書いたリンク</a>'));
+    const warnings = db.warnings.join('\n');
+    for (const part of ['"south" is the id of a page today', '"a/b" cannot be used', '"old-north" is in both']) assert.ok(warnings.includes(part), part);
+    assert.ok(!read('sitemap-0.xml').includes('old-north'));
+
+    // Navboxes appear on the pages they link to, and do not count as mentions
+    const [north, south, east] = ['north', 'south', 'east'].map((id) => read(`wiki/${id}/index.html`));
+    assert.ok(north.includes('大陸の国') && south.includes('大陸の国') && !east.includes('大陸の国'));
+    assert.match(north, /<td[^>]*>北国 ・ <a class="wiki-link" href="\/w\/wiki\/south">南<\/a> ・ <(a|span) class="stub-link"/);
+    assert.deepEqual(db.entities.find((e) => e.id === 'south').backlinks, []);
+    assert.ok(warnings.includes('navboxes[1] needs'));
+
+    // Smaller images on the article, the original on the image page
+    const [map] = north.match(/<img [^>]*alt="地図"[^>]*>/);
+    const sources = map.match(/srcset="([^"]+)"/)[1].split(', ').map((x) => x.split(' ')[0]);
+    assert.ok(sources.length > 1);
+    for (const src of sources) assert.ok(fs.statSync(path.join(dir, 'dist', decodeURIComponent(src.replace(/^\/w\//, '')))).size < big.length, src);
+    assert.match(north.match(/<img [^>]*alt="小"[^>]*>/)[0], /100px/, 'a small image is not enlarged');
+    const original = db.media.find((m) => m.file_rel === '地図.png');
+    assert.ok(read(`image/${original.page_slug}/index.html`).includes(`src="${original.public_url}"`));
+    assert.ok(fs.readFileSync(path.join(dir, 'dist/media/地図.png')).equals(big), 'the original file is served unchanged');
+
+    assert.deepEqual(fs.readdirSync(path.join(dir, 'dist/_astro')).filter((f) => f.endsWith('.png')), [], 'the original is not published twice');
+
+    // Full-text search
+    assert.ok(fs.existsSync(path.join(dir, 'dist/pagefind/pagefind-ui.js')));
+    assert.equal(Object.values(JSON.parse(read('pagefind/pagefind-entry.json')).languages).reduce((n, l) => n + l.page_count, 0), 3, 'only articles are indexed');
+    assert.ok(read('db/index.html').includes('本文から探す'));
+  } finally {
+    cleanupDir(dir);
+    cleanupDir(world);
   }
 });
 

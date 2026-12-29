@@ -77,6 +77,8 @@ export const siteConfig = {
     // 表示するフィルタの種類と順番
     // 使用可能: 'body_kind' | 'type' | 'region' | 'era' | 'activity_status' | 'canon_level'
     filters: ['body_kind', 'type', 'region', 'era', 'activity_status', 'canon_level'],
+    // 本文も探せるようにするか（名前などの一覧と切り替えて使います）。索引はサイトを作るたびに自動で作られます（Pagefind）
+    fullTextSearch: true,
   },
 
   // 記事ページの表示設定

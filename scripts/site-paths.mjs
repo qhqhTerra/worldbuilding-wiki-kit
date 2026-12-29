@@ -33,6 +33,7 @@ export const DEFAULT_HOMEPAGE = {
 export const DEFAULT_DATABASE = {
   defaultSort: 'article_priority',
   filters: ['body_kind', 'type', 'region', 'era', 'activity_status', 'canon_level'],
+  fullTextSearch: false,
 };
 
 export const DEFAULT_ARTICLE = {
@@ -130,6 +131,7 @@ export function getNormalizedSiteConfig(rawConfig = {}) {
     filters: Array.isArray(rawConfig.database?.filters)
       ? rawConfig.database.filters
       : [...DEFAULT_DATABASE.filters],
+    fullTextSearch: rawConfig.database?.fullTextSearch ?? DEFAULT_DATABASE.fullTextSearch,
   };
   const article = {
     backlinkMode: rawConfig.article?.backlinkMode || DEFAULT_ARTICLE.backlinkMode,

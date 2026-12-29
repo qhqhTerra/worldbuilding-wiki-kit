@@ -687,6 +687,7 @@ table.wikitable td {
 
 .mp-search {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   margin-bottom: 1rem;
 }
@@ -718,6 +719,62 @@ table.wikitable td {
 
 .mp-group li {
   break-inside: avoid;
+}
+
+.mw-search-mode {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1.1rem;
+  margin-bottom: 0.7rem;
+  font-size: 0.9rem;
+}
+
+.mp-search .mw-search-mode {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+#db-text {
+  --pagefind-ui-primary: var(--mw-link);
+  --pagefind-ui-text: var(--mw-ink);
+  --pagefind-ui-border: var(--mw-border-light);
+  --pagefind-ui-border-width: 1px;
+  --pagefind-ui-border-radius: 2px;
+  --pagefind-ui-scale: 0.8;
+  --pagefind-ui-font: inherit;
+}
+
+/* Box of related links (data/navboxes.yaml) */
+.mw-navbox {
+  clear: both;
+  margin-top: 1rem;
+  border: 1px solid var(--mw-border);
+  font-size: 0.86rem;
+}
+
+.mw-navbox summary {
+  padding: 0.3rem 0.75rem;
+  background: var(--mw-bg-header);
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+}
+
+.mw-navbox table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.mw-navbox th {
+  width: 8rem;
+  background: var(--mw-bg-subtle);
+}
+
+.mw-navbox th,
+.mw-navbox td {
+  padding: 0.3rem 0.75rem;
+  border-top: 1px solid var(--mw-border-light);
+  text-align: left;
 }
 
 /* Category links box at bottom (#catlinks) */

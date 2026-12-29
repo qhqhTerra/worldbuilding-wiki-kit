@@ -5,6 +5,7 @@
  * Reads data/ (authors.yaml, profiles/*.md, interwiki.yaml, stubs.yaml, categories.md,
  * navigation.yaml [optional], entities/<id>/*) and outputs:
  * - src/generated/db.json          (for Astro static build)
+ * - src/generated/redirects.json   (old page URLs, for astro.config.mjs)
  * - public/llms.txt                (AI agent index with full URLs & category tree)
  * - public/entities.json           (structured JSON with 3-layer separation; omits quoted_body)
  * - public/api/wiki/<id>.json      (per-entity machine-readable JSON; keeps full edit_history)
@@ -46,6 +47,7 @@ import {
 import { writeExportBundles } from './export-bundles.mjs';
 import { maskCode, mdParser } from './markdown-source.mjs';
 import { applyNamespaceToEntity, createNamespaceIndex, parseNamespaces, warnSharedAliases } from './namespaces.mjs';
+import { parseNavboxes } from './navboxes.mjs';
 import { createEntityComparator, resolveSortLocale } from './sorting.mjs';
 import { licenseToPlainText, parseLicenses, resolveEntityLicense } from './licenses.mjs';
 
@@ -955,6 +957,7 @@ async function main() {
     dataDir: DATA_DIR,
     entitiesDir: ENTITIES_DIR,
     publicDir: PUBLIC_DIR,
+    generatedDir: GEN_DIR,
     basePrefix,
     warnings,
     imagePages: Boolean(config.pages.images),
@@ -1120,6 +1123,7 @@ async function main() {
       coerceStringField(meta, 'canon_level', metaRel, warnings);
       coerceStringArrayField(meta, 'aliases', metaRel, warnings);
       coerceStringArrayField(meta, 'deprecated_aliases', metaRel, warnings);
+      coerceStringArrayField(meta, 'former_ids', metaRel, warnings);
       coerceStringArrayField(meta, 'categories', metaRel, warnings);
       coerceStringArrayField(meta, 'labels', metaRel, warnings);
 
@@ -1269,6 +1273,7 @@ async function main() {
         addenda_mentions: [],
         backlinks: [],
         references: [],
+        navboxes: [],
       });
     }
   }
@@ -1285,6 +1290,22 @@ async function main() {
   const { defaultLicense } = licenseConfig;
   for (const e of entities) e.resolved_license = resolveEntityLicense(e, licenseConfig, warnings);
   const entityMap = new Map(entities.map((e) => [e.id, e]));
+
+  // 4b. Old ids: links and URLs that use them lead to the page of today
+  const formerIds = new Map(); // old id -> id of today
+  for (const e of entities) {
+    for (const old of Array.isArray(e.former_ids) ? e.former_ids : []) {
+      if (!/^[^\s/?#%[\]]+$/.test(old)) warnings.push(`[WARN] Entity "${e.id}": former_ids "${old}" cannot be used in a URL; ignored.`);
+      else if (entityMap.has(old)) warnings.push(`[WARN] Entity "${e.id}": former_ids "${old}" is the id of a page today; ignored.`);
+      else if (formerIds.has(old)) warnings.push(`[WARN] former_ids "${old}" is in both "${formerIds.get(old)}" and "${e.id}"; the first one is used.`);
+      else formerIds.set(old, e.id);
+    }
+  }
+  fs.writeFileSync(
+    path.join(GEN_DIR, 'redirects.json'),
+    JSON.stringify(Object.fromEntries(Array.from(formerIds, ([old, id]) => [`/wiki/${old}`, `${basePrefix}/wiki/${id}/`])), null, 2),
+    'utf-8'
+  );
 
   // 5. Parent-child & category memberships
   const uncategorizedEntities = [];
@@ -1423,6 +1444,7 @@ async function main() {
   for (const e of linkableEntities) {
     if (!e.base_name) e.aliases.forEach((alias) => coverTerm(alias, e));
   }
+  for (const [old, id] of formerIds) if (!explicitLookup.has(old)) explicitLookup.set(old, linkInfos.get(id));
   warnSharedAliases(linkableEntities, warnings);
 
   for (const e of entities) {
@@ -1596,6 +1618,35 @@ async function main() {
           }
         }
       }
+    }
+  }
+
+  // 7b. Navboxes. Links are written as in articles. They do not count as mentions, or every page in a box would list all others
+  const navboxesRaw = loadYamlSafe(readTextIfExists(path.join(DATA_DIR, 'navboxes.yaml')), 'data/navboxes.yaml');
+  for (const box of parseNavboxes(navboxesRaw, warnings)) {
+    const label = `data/navboxes.yaml: ${box.title}`;
+    const render = (selfId, sink) => {
+      const linkedIds = new Set();
+      const groups = box.groups.map((g) => {
+        const placeholders = [];
+        const { md, linkedIds: ids } = resolveExplicitLinks(g.links, {
+          selfId,
+          lookupMap: explicitLookup,
+          namespaceIndex,
+          fallbackMarker: createFallbackMarker(namespaceIndex, selfId, basePrefix),
+          interwikiPrefixes,
+          basePrefix,
+          stubsPageEnabled,
+          warnings: sink,
+          placeholders,
+        });
+        ids.forEach((id) => linkedIds.add(id));
+        return { label: g.label, html: restorePlaceholders(renderInlineMarkdownSanitized(md, label, sink), placeholders) };
+      });
+      return { linkedIds, groups };
+    };
+    for (const id of render(label, warnings).linkedIds) {
+      entityMap.get(id)?.navboxes.push({ title: box.title, groups: render(id, []).groups });
     }
   }
 

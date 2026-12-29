@@ -20,6 +20,7 @@
     "fast-xml-parser": "^4.5.1",
     "js-yaml": "^4.1.0",
     "marked": "^15.0.7",
+    "pagefind": "^1.6.0",
     "sanitize-html": "^2.18.2"
   }
 }
