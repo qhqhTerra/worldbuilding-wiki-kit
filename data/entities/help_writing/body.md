@@ -48,11 +48,12 @@ edit_history:
 
 ## Markdownではない原稿
 
-| 原稿 | 記事にする方法 |
-| :--- | :--- |
-| MediaWikiから書き出したXML | `scripts/import-mw-xml.mjs` で取り込む。本文の記号は、[整え方の手引き](https://github.com/qhqhTerra/worldbuilding-wiki-kit/blob/main/guides/mediawiki_to_data.md)をAIに渡して直す |
-| Discordの会話 | [整理の手引き](https://github.com/qhqhTerra/worldbuilding-wiki-kit/blob/main/guides/discord_to_addenda.md)をAIに渡して、記事の下に出る「追加情報」にする |
-| Wordなどの文書 | 変換する道具は入っていない。Markdownに直してから置く |
+このキットは、原稿の形式ごとの変換には対応していません。このキットの仕様をもとに、自分の使っているAIに整えてもらいます。
+
+1. 原稿と一緒に、[データの仕様](https://github.com/qhqhTerra/worldbuilding-wiki-kit/blob/main/guides/SCHEMA.md)と[AI向けの決まり](https://github.com/qhqhTerra/worldbuilding-wiki-kit/blob/main/guides/CONTRIBUTING_FOR_LLM.md)をAIに渡す。
+2. 仕様に合わせて `meta.yaml` と `body.md` を作るように頼む。原稿にないことは書き足さないように伝える。
+3. できたものを原稿と見比べて、抜けや書き足しがないかを確かめる。
+4. 「入れる場所」のとおりに、フォルダに入れる。
 
 ## 著作権などの案内ページ
 
