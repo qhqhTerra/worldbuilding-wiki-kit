@@ -237,6 +237,22 @@ tr.stub-row:target td {
   padding-bottom: calc(0.35rem + 1px);
 }
 
+/* Tabs under the title of a page (page_tabs) */
+.mw-page-tabs {
+  margin: 0 0 0.9rem;
+  border-bottom: 1px solid var(--mw-border-light);
+}
+
+.mw-page-tabs .mw-tabs {
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+}
+
+.mw-page-tabs .mw-tabs li {
+  margin: 0;
+}
+
 .mw-topbar-note {
   font-size: 0.78rem;
   color: var(--mw-muted);

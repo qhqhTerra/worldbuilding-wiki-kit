@@ -559,6 +559,26 @@ function setMediaSource(rec, rawSource, contextLabel, warnings) {
   } else rec.source_text = value;
 }
 
+/** `page_tabs` in meta.yaml -> [{ label, id, current }]. Empty unless at least one tab opens another page. */
+function resolvePageTabs(entity, entityMap, formerIds, warnings) {
+  if (!entity.page_tabs) return [];
+  if (!Array.isArray(entity.page_tabs)) {
+    warnings.push(`[WARN] Entity "${entity.id}": page_tabs must be a list; ignored.`);
+    return [];
+  }
+  const tabs = [];
+  for (const raw of entity.page_tabs) {
+    const wanted = String(raw?.page ?? '').trim();
+    const target = entityMap.get(wanted) || entityMap.get(formerIds.get(wanted));
+    if (!target) {
+      warnings.push(`[WARN] Entity "${entity.id}": page_tabs page "${wanted}" does not exist; the tab is left out.`);
+      continue;
+    }
+    tabs.push({ label: String(raw.label ?? '').trim() || target.name, id: target.id, current: target.id === entity.id });
+  }
+  return tabs.some((t) => !t.current) ? tabs : [];
+}
+
 /**
  * Generate MediaWiki-style heading anchors from heading text, appending _2, _3 on duplicates.
  */
@@ -1318,6 +1338,9 @@ async function main() {
     JSON.stringify(Object.fromEntries(Array.from(formerIds, ([old, id]) => [`/wiki/${old}`, `${basePrefix}/wiki/${id}/`])), null, 2),
     'utf-8'
   );
+
+  // 4c. Tabs under the title that switch between pages about the same subject. An entry without a page to open is left out
+  for (const e of entities) e.page_tabs = resolvePageTabs(e, entityMap, formerIds, warnings);
 
   // 5. Parent-child & category memberships
   const uncategorizedEntities = [];

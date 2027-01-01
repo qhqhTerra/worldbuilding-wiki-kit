@@ -2184,6 +2184,40 @@ test('25. Footer pages: red until written, red links lead to the writing guide, 
   }
 });
 
+test('26. Page tabs: switch between pages about the same subject, and never show a dead or lonely tab', () => {
+  const dir = createIsolatedCopy();
+  const world = writeWorld({
+    fact: { meta: 'name: 北国の資料\npage_tabs: [{ label: 資料, page: fact }, { label: <記録>, page: old-log }, { page: north }, { label: 無い, page: nowhere }]', body: '本文' },
+    log: { meta: 'name: 北国の記録\nformer_ids: [old-log]\npage_tabs: [{ label: 記録, page: log }, { label: 無い, page: nowhere }]', body: '本文' },
+    north: { meta: 'name: 北国', body: '本文' },
+    south: { meta: 'name: 南国\npage_tabs: north', body: '本文' },
+  });
+  try {
+    const { get, warnings } = compileWorld(dir, world);
+    assert.deepEqual(get('fact').page_tabs, [
+      { label: '資料', id: 'fact', current: true },
+      { label: '<記録>', id: 'log', current: false },
+      { label: '北国', id: 'north', current: false },
+    ]);
+    for (const id of ['log', 'north', 'south']) assert.deepEqual(get(id).page_tabs, [], id);
+    assert.deepEqual(get('north').backlinks, [], 'tabs do not count as mentions');
+    assert.equal(warnings.match(/page "nowhere" does not exist/g).length, 2);
+    assert.ok(warnings.includes('"south": page_tabs must be a list'));
+
+    const res = runNode(dir, 'node_modules/astro/astro.js', ['build'], { WBK_DATA_DIR: world });
+    assert.equal(res.status, 0, res.stderr || res.stdout);
+    const read = (id) => fs.readFileSync(path.join(dir, 'dist/wiki', id, 'index.html'), 'utf-8');
+    const [nav] = read('fact').match(/<nav class="mw-page-tabs"[^]*?<\/nav>/);
+    assert.match(nav, /<a class="active" aria-current="page">資料<\/a>/);
+    assert.match(nav, /<a href="[^"]*\/wiki\/log\/">&lt;記録&gt;<\/a>/);
+    for (const id of ['log', 'north', 'south']) assert.ok(!read(id).includes('mw-page-tabs'), id);
+    assertTrailingSlashes(dir);
+  } finally {
+    cleanupDir(dir);
+    cleanupDir(world);
+  }
+});
+
 // Optional: `npm test -- 3 14` runs only the tests with those numbers
 const onlyNumbers = new Set(process.argv.slice(2));
 

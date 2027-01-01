@@ -35,6 +35,7 @@ canonical_html_policy: scripts/html-sanitizer.mjs
 | `categories` | — | string[] | `data/categories.md` に定義されたカテゴリIDの配列 |
 | `parent_id` | — | string | 上位エンティティの `id`（指定すると親ページに「関連する詳細子記事」として自動表示） |
 | `section_slot` | — | string | 親記事内の担当領域ラベル（例：`geography`, `history`） |
+| `page_tabs` | — | array | 任意：同じ対象を扱う別のページと切り替えるタブを、題名の下に出す：`[{ label: "記事", page: "alphania" }, { label: "資料", page: "alphania_notes" }]`。`page` はページの `id`（`label` を省くとページ名）。このページ自身も書くと、選ばれた見た目になります。ないページのタブは出さずに警告し、ほかのページへのタブが1つもなければ、タブごと出しません。相手のページには自動では出ないので、出したいページごとに書きます。「リンク元」には数えません |
 | `region` / `era` | — | string | 地域・時代（`/db/` のフィルタ・Infobox に使用） |
 | `government` / `capital` / `population` / `area_km2` | — | string / number | 国家向けの標準Infobox項目（任意。人口と面積が数値なら人口密度を自動算出） |
 | `extra_infobox` | — | map | 国家以外の種別や独自パラメータ用の任意キー・値マップ（例：`種別: 山脈`, `所属: アルファニア共和国`）。国家用でも歴史用でもない自由な「空き地記事」（例：大作地図や国旗の個別解説ページ等）を作る場合も、`type` と `extra_infobox` を自由に記述してそのまま作成できます |

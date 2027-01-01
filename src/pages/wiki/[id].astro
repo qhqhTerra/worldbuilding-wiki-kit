@@ -186,6 +186,23 @@ const repoHistoryUrl = config.repositoryUrl
     )}
   </p>
 
+  {/* Tabs that switch between pages about the same subject (page_tabs in meta.yaml) */}
+  {entity.page_tabs?.length > 0 && (
+    <nav class="mw-page-tabs" aria-label="同じ対象のページの切り替え" data-slot="article-page-tabs">
+      <ul class="mw-tabs">
+        {entity.page_tabs.map((tab) => (
+          <li>
+            {tab.current ? (
+              <a class="active" aria-current="page">{tab.label}</a>
+            ) : (
+              <a href={`${base}/wiki/${tab.id}/`}>{tab.label}</a>
+            )}
+          </li>
+        ))}
+      </ul>
+    </nav>
+  )}
+
   {/* Right-aligned MediaWiki Infobox (configured via data/infobox.yaml) */}
   <table class="infobox" aria-label="基本データ" data-slot="article-infobox" data-pagefind-body={searchable}>
     <thead>

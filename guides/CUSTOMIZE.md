@@ -27,6 +27,7 @@ audience: [human_editors, site_admins, external_llms]
 | 「Wiki記事」「DB整理シート」「DB登録のみ」の呼び方 | — | `data/messages.yaml` | `body_kind.article`, `body_kind.factsheet`, `body_kind.none`。変えると長い形（`_long`：記事タイトル直下・`/db/` の絞り込み）と短い形（`_short`：`llms.txt` 等）も同じ語になる。別にしたいときは `body_kind.factsheet_long` のように書く |
 | 記事タイトル横のアイコン群（重要マーク・普通マーク） | `article-page-marks` | `data/marks.yaml` ＋ `data/page_marks.yaml`（＋各 `meta.yaml`） | `marks.<id>`（`label`, `icon`, `link`, `allow_in_meta`, `require_date`）と `assignments[]`。`allow_in_meta: true` の普通マークは各 `meta.yaml` の `marks[]` からも付与可 |
 | 記事タイトル直下のページラベル（区分等・複数可） | `article-page-labels` | `data/labels.yaml` ＋ 各 `meta.yaml` | `page.caption`, `page.values.<id>`（`text`, `tone`, `autolink`, `export`, `link`）を定義し、`meta.yaml` の `labels: [...]`（または互換 `canon_level`）に指定 |
+| 記事タイトルの下の、同じ対象のページを切り替えるタブ | `article-page-tabs` | 各 `meta.yaml` | `page_tabs[]`（`label`, `page`。[SCHEMA.md](SCHEMA.md) の「1. エンティティ本体」）。書いたページにだけ出る |
 | 記事右側の Infobox（表示項目・単位・種別別構成・画像） | `article-infobox` | `data/infobox.yaml`（任意）＋ 各 `meta.yaml` ＋ `site.config.mjs` | `default[]` / `types.<type>[]`（`key`, `label`, `format`, `unit`, `hide_when_empty`）。記事個別の任意項目は `extra_infobox`、画像は `infobox_images`、空欄行の表示有無は `site.config.mjs` の `article.showEmptyFields` |
 | Infobox 内の確認メモ欄の見出し文言 | `article-infobox-reviewed` | `data/messages.yaml` | `article.infobox.reviewed_label`（既定：`確認メモ（自己申告）`） |
 | DB整理シート（`body_kind: factsheet`）上部の案内バナー | `article-banner-factsheet` | `data/messages.yaml` | `article.banner.factsheet` |
